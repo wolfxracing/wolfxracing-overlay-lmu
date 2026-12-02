@@ -2,6 +2,14 @@
 
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e [SemVer](https://semver.org/lang/pt-BR/).
 
+## 1.8.4 (em preparacao, build bd - nao publicada)
+- Coach: barra de distancia ate o ponto de freada da referencia, dentro da janela do Coach (marcas de 200, 150, 100 e 50 m; enche conforme o carro se aproxima; vermelha para freada, amarela para tirada de pe; cheia durante a freada). Usa a mesma distancia do texto "freada X m". Item proprio na Central ("Barra de distancia ate a freada"); desligado, a janela volta ao tamanho e ao desenho anteriores.
+- Velocidade nas curvas: analise da ultima curva - tempo ganho/perdido no trecho da curva (soma de distancia / velocidade medida em cada trecho), diferenca de velocidade no apice e traco de velocidade (sua passagem x a sua passagem mais rapida daquela curva nas voltas validas). Sem amostras suficientes na curva, nada e mostrado (nada inventado). Item proprio na Central ("Analise da curva (tempo e tracado)").
+- Setores: layout novo em cartoes - cabecalho "Delta | vs melhor volta"; uma linha por setor (S1, S2...) com o rotulo colorido pelo resultado (verde, vermelho, roxo), tempo ao centro e delta com 3 casas; ordem de volta corrida com o setor ao vivo embaixo; cartao MELHOR / ULTIMA / OTIMA com as diferencas. Mantidos roxo, cores, idiomas e itens liga/desliga.
+- Telemetria, calculos de corrida e configuracoes dos usuarios inalterados. Com os itens novos desligados, Coach e Curvas ficam pixel a pixel iguais a referencia congelada (build au).
+- Testes novos: `teste_v184_coach_barra`, `teste_v184_curvas_analise`, `teste_v184_setores_layout`.
+- **Sem homologacao em simulador real e sem Stream Deck real.**
+
 ## 1.8.3 (publicacao da build bc)
 - Versao 1.8.3 = codigo da build bc da 1.8.2 (auditada), publicado como nova versao porque a release v1.8.2 ja publicada (build ba) nao e reescrita. Mudam so os numeros de versao; nenhum codigo de funcionalidade foi alterado.
 - Publicacao: a primeira tentativa da v1.8.3 foi BLOQUEADA com seguranca pelo validador (nada foi criado): no Windows o texto do `gh` era decodificado em cp1252 e a lista de releases (com acentos) virava resposta invalida. Correcao: saida do `gh` lida como UTF-8; o passo de logs cria a pasta antes de gravar COMMIT.txt. Teste novo com texto UTF-8 fora do cp1252.

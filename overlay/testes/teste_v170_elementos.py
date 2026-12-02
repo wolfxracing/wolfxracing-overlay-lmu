@@ -99,7 +99,7 @@ confere(conf > 0.95, f"Coach sem proxima: o resto sobe 82 px ({conf:.1%})")
 
 print("\n== Escala: a janela encolhida respeita o zoom")
 j2 = janela(o.JanelaCurvas, off=("lista",), extra={"escala_curvas": 1.5, "escala_x_curvas": 1.5, "escala_y_curvas": 1.5})
-confere(abs(j2.height() - round((252 - 126) * 1.5)) <= 1, f"Curvas a 150% sem a lista: altura {j2.height()}")
+confere(abs(j2.height() - round((362 - 126) * 1.5)) <= 1, f"Curvas a 150% sem a lista: altura {j2.height()}")   # 1.8.4: 362 com a analise da curva
 
 print("\n== Delta Trace continua com a chave propria (build r)")
 jd = janela(o.JanelaDeltaTrace, off=("blocos",))

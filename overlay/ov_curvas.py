@@ -19,6 +19,60 @@ import math
 
 BINS = 1000
 VOLTAS_PARA_CONGELAR = 3
+PONTOS_TRACO = 48                 # 1.8.4: pontos do traco de velocidade enviado para a janela (analise da curva)
+FALTA_MAX_TRACO = 0.25            # mais que isto de trechos sem amostra na curva: sem analise (nada e inventado)
+
+
+def tempo_no_trecho(vel_kmh, comprimento, bins=BINS):
+    """Tempo (s) para percorrer os trechos com essas velocidades (km/h): soma de distancia / velocidade de cada trecho.
+    Vem so da velocidade medida do carro em cada trecho. None se faltar velocidade valida."""
+    if not vel_kmh:
+        return None
+    dx = comprimento / float(bins)
+    t = 0.0
+    for v in vel_kmh:
+        if v is None or not _finito(v) or v < 5.0:
+            return None
+        t += dx / (v / 3.6)
+    return t
+
+
+def traco_preenchido(vmin, ini, fim):
+    """Velocidade de cada trecho da curva; lacunas curtas preenchidas por interpolacao linear entre trechos medidos.
+    None se faltar mais que FALTA_MAX_TRACO ou se faltar a ponta."""
+    trecho = list(vmin[ini:fim + 1])
+    if not trecho:
+        return None
+    faltam = sum(1 for v in trecho if v is None)
+    if faltam > FALTA_MAX_TRACO * len(trecho) or trecho[0] is None or trecho[-1] is None:
+        return None
+    i = 0
+    while i < len(trecho):
+        if trecho[i] is None:
+            j = i
+            while trecho[j] is None:
+                j += 1
+            a, b = trecho[i - 1], trecho[j]
+            for k in range(i, j):
+                trecho[k] = a + (b - a) * (k - i + 1) / (j - i + 1)
+            i = j
+        i += 1
+    return trecho
+
+
+def reamostrar(valores, n=PONTOS_TRACO):
+    if not valores:
+        return []
+    if len(valores) == 1:
+        return [float(valores[0])] * n
+    saida = []
+    for k in range(n):
+        x = k * (len(valores) - 1) / (n - 1)
+        i = int(x)
+        f = x - i
+        b = valores[min(i + 1, len(valores) - 1)]
+        saida.append(round(valores[i] + (b - valores[i]) * f, 2))
+    return saida
 
 
 def _finito(v):
@@ -127,6 +181,8 @@ class AnalisadorCurvas:
         self._melhor_media = None
         self.comprimento = 4000.0
         self.ultima = None                # ultima curva concluida (dict)
+        self.ref_curva = []               # 1.8.4: por curva, a passagem MAIS RAPIDA (tempo no trecho) das voltas validas: {"t", "traco"}
+        self.analise = None               # 1.8.4: analise da ultima curva concluida contra essa passagem
         self.volta_anterior = None        # resumo da ultima volta valida
         self._zerar_volta()
         self._ultimo_bin = None
@@ -187,8 +243,26 @@ class AnalisadorCurvas:
             if v is None:
                 continue
             res = self._montar(k, v, a)
+            an = self._analisar(k)
+            if an is not None:
+                res["analise"] = an
+                self.analise = an
             self._vivas.append(res)
             self.ultima = res
+
+    def _analisar(self, k):
+        """1.8.4: tempo e velocidade desta passagem pela curva contra a sua passagem mais rapida (voltas validas anteriores).
+        dt > 0 = mais lento. Sem referencia ou com amostras faltando: None."""
+        c = self.curvas[k]
+        ref = self.ref_curva[k] if k < len(self.ref_curva) else None
+        if ref is None:
+            return None
+        traco = traco_preenchido(self._vmin, c["ini"], c["fim"])
+        t = tempo_no_trecho(traco, self.comprimento, self.bins) if traco else None
+        if t is None or len(traco) != len(ref["traco"]):
+            return None
+        return {"n": k + 1, "dt": round(t - ref["t"], 3), "dif_apice": round(min(traco) - min(ref["traco"]), 1),
+                "atual": reamostrar(traco), "ref": reamostrar(ref["traco"])}
 
     def _montar(self, k, v, a):
         melhor = self.melhor[k] if k < len(self.melhor) else None
@@ -223,6 +297,13 @@ class AnalisadorCurvas:
             if v is None:
                 continue
             res.append(self._montar(k, v, a))
+        while len(self.ref_curva) < len(self.curvas):
+            self.ref_curva.append(None)
+        for k, c in enumerate(self.curvas):                            # 1.8.4: passagem mais rapida de cada curva (analise da curva)
+            traco = perfil[c["ini"]:c["fim"] + 1]
+            t = tempo_no_trecho(traco, self.comprimento, self.bins)
+            if t is not None and (self.ref_curva[k] is None or t < self.ref_curva[k]["t"]):
+                self.ref_curva[k] = {"t": t, "traco": [float(v) for v in traco]}
         for r in res:                                                 # so agora entram no BEST (compara-se com o anterior)
             k = r["n"] - 1
             if self.melhor[k] is None or r["min"] > self.melhor[k]:
@@ -238,23 +319,27 @@ class AnalisadorCurvas:
 
     def _adotar(self, novas):
         """Troca o mapa de curvas aproveitando o BEST das curvas que continuam no mesmo lugar."""
-        antigas, melhor_antigo = self.curvas, self.melhor
+        antigas, melhor_antigo, ref_antiga = self.curvas, self.melhor, self.ref_curva
         tol = max(4, int(round(60.0 * self.bins / self.comprimento)))
-        novo_melhor = []
+        novo_melhor, nova_ref = [], []
         for c in novas:
-            herdado = None
+            herdado, ref = None, None
             for j, a in enumerate(antigas):
                 if abs(a["centro"] - c["centro"]) <= tol and j < len(melhor_antigo):
                     herdado = melhor_antigo[j]
+                    if (a["ini"], a["fim"]) == (c["ini"], c["fim"]) and j < len(ref_antiga):
+                        ref = ref_antiga[j]                     # o traco so vale para o mesmo trecho
                     break
             novo_melhor.append(herdado)
-        self.curvas, self.melhor = novas, novo_melhor
+            nova_ref.append(ref)
+        self.curvas, self.melhor, self.ref_curva = novas, novo_melhor, nova_ref
         self.ultima = None
+        self.analise = None
 
     # ---- saida --------------------------------------------------------------------------------------------------
     def resumo(self, linhas=8):
         if not self.curvas:
             return {"estado": "aprendendo", "voltas_validas": self.voltas_validas, "n": 0, "ultima": None,
-                    "lista": [], "volta_anterior": None}
+                    "lista": [], "volta_anterior": None, "analise": None}
         return {"estado": "ok", "voltas_validas": self.voltas_validas, "n": len(self.curvas), "ultima": self.ultima,
-                "lista": list(self._vivas[-linhas:]), "volta_anterior": self.volta_anterior}
+                "lista": list(self._vivas[-linhas:]), "volta_anterior": self.volta_anterior, "analise": self.analise}
