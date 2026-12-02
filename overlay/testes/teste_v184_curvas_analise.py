@@ -72,7 +72,8 @@ for b in range(1, 1000):
     an.atualizar((b + 0.5) / 1000.0, rapida[b], 0.0, True, 4000.0)
     if b == 600:
         a4 = an.resumo()["analise"]
-confere(a4 is None or a4["n"] != 2, "curva com 40 % sem amostras: nenhuma analise nova")
+confere(a4 is not None and a4["n"] == 2 and not a4.get("atual") and a4.get("dt") is None and a4.get("motivo") == "amostras",
+        "curva com 40 % sem amostras: analise DESTA curva indisponivel (build be: antes aceitava a analise da curva anterior)")
 
 # janela: desenha com e sem analise, item desligavel
 import overlay_iracing as o

@@ -1039,4 +1039,5 @@ CAT = {
     'Análise da curva (tempo e traçado)': ('Corner analysis (time and trace)', 'Análisis de la curva (tiempo y trazado)', 'Kurvenanalyse (Zeit und Verlauf)', 'Analyse du virage (temps et tracé)', 'Analisi della curva (tempo e traccia)'),
     'Análise da curva aparece depois da 1a volta válida': ('Corner analysis appears after the 1st valid lap', 'El análisis de la curva aparece tras la 1.ª vuelta válida', 'Kurvenanalyse erscheint nach der 1. gültigen Runde', 'L’analyse du virage apparaît après le 1er tour valide', 'L’analisi della curva appare dopo il 1° giro valido'),
     'Curva {#}': ('Corner {#}', 'Curva {#}', 'Kurve {#}', 'Virage {#}', 'Curva {#}'),
+    'Curva {#}: amostras insuficientes para a análise': ('Corner {#}: not enough samples for the analysis', 'Curva {#}: muestras insuficientes para el análisis', 'Kurve {#}: zu wenige Messwerte für die Analyse', 'Virage {#} : échantillons insuffisants pour l’analyse', 'Curva {#}: campioni insufficienti per l’analisi'),
 }
