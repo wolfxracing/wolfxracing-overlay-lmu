@@ -353,5 +353,30 @@ OVERFLOW = [n for n, _ in CASOS if "overflow" in n]
 confere(len(OVERFLOW) == 9 and all(vivos.get(n) == 0 for n in OVERFLOW), f"desenho do Coach com 10**500 nao encerra o processo ({[n for n in OVERFLOW if n not in vivos]} encerrados)")
 confere(any("proxima.dist_m" in a for a in avisos.get("dist_m_overflow", [])), f"10**500 em proxima.dist_m fica no log como invalido ({avisos.get('dist_m_overflow')})")
 
+print("\n== ov_curvas._finito: inteiro grande demais para float (math.isfinite(10**500) levanta OverflowError)")
+for v in (GIGANTE, -GIGANTE):
+    r, e = sem_excecao(cv._finito, v)
+    confere(e is None and r is False, f"_finito({'-' if v < 0 else ''}10**500): nao finito, sem excecao ({e or r!r})")
+confere(cv._finito(84) and cv._finito(84.5) and cv._finito(10 ** 300) and not cv._finito(None) and not cv._finito("84")
+        and not cv._finito(NAN) and not cv._finito(INF), "_finito: demais valores com o mesmo resultado de antes")
+r, e = sem_excecao(cv.traco_confiavel, vmin_com([]), CURVA, GIGANTE)
+confere(e is None and isinstance(r, tuple) and r[0] == cv.traco_confiavel(vmin_com([]), CURVA, 4000.0)[0],
+        f"traco_confiavel com comprimento 10**500: usa 4 km, como comprimento invalido ({e or 'ok'})")
+v_big = vmin_com([]); v_big[120] = GIGANTE
+r, e = sem_excecao(cv.avaliar_traco, v_big, CURVA, 4000.0)
+confere(e is None and isinstance(r, dict) and r["motivo"] == "invalido", f"velocidade 10**500 na curva: traco recusado como invalido ({e or (r and r.get('motivo'))})")
+r, e = sem_excecao(cv.tempo_no_trecho, [100.0, GIGANTE], 4000.0)
+confere(e is None and r is None, f"tempo_no_trecho com 10**500: sem tempo, sem excecao ({e or r!r})")
+an_big = cv.AnalisadorCurvas()
+erros = []
+for args in ((0.5, 100.0, 0.0, True, GIGANTE), (GIGANTE, 100.0), (0.5, GIGANTE), (0.51, 100.0, GIGANTE, True, 4000.0)):
+    _r, e = sem_excecao(an_big.atualizar, *args)
+    if e:
+        erros.append(e)
+confere(not erros and an_big.comprimento != GIGANTE and an_big._ang[510] == 0.0,
+        f"AnalisadorCurvas.atualizar com 10**500 (comprimento, posicao, velocidade, volante): amostra ignorada, sem excecao ({erros[:1]})")
+r, e = sem_excecao(cv.detectar_curvas, perfil(), GIGANTE)
+confere(e is None and r == cv.detectar_curvas(perfil(), 4000.0), f"detectar_curvas com comprimento 10**500: usa 4 km ({e or 'ok'})")
+
 print("\n%d ok, %d falha(s)" % (ok, len(falhas)))
 sys.exit(1 if falhas else 0)

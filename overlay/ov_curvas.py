@@ -130,7 +130,12 @@ def reamostrar(valores, n=PONTOS_TRACO):
 
 
 def _finito(v):
-    return v is not None and isinstance(v, (int, float)) and math.isfinite(v)
+    if v is None or not isinstance(v, (int, float)):
+        return False
+    try:
+        return math.isfinite(v)
+    except OverflowError:                 # build bf (auditoria da bf): inteiro grande demais para float (10**500) = nao finito
+        return False
 
 
 def preencher(perfil, max_faltando=0.08):
