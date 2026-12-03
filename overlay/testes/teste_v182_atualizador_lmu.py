@@ -28,7 +28,7 @@ TMP = tempfile.mkdtemp(prefix="atualizador_")
 PKG = os.path.join(TMP, "pacote"); os.makedirs(PKG)
 zip_pkg, programa, info = ger.montar("HEAD", True, TMP)
 with zipfile.ZipFile(zip_pkg) as z: z.extractall(PKG)
-confere(info["build"] == "bc" and info["versao"] == "1.8.3", "pacote identifica versao e build (%s, %s)" % (info["versao"], info["build"]))
+confere(info["build"] == "bf" and info["versao"] == "1.8.4", "pacote identifica versao e build (%s, %s)" % (info["versao"], info["build"]))
 confere(set(os.listdir(PKG)) >= {"atualizar_lmu.py", "ATUALIZAR_LMU.bat", "MANIFESTO_SHA256.txt", "PACOTE.json", "programa", "verificacao", "LEIA-ME_ATUALIZACAO_LMU.txt"}, "conteudo do pacote")
 SCRIPT = os.path.join(PKG, "atualizar_lmu.py")
 
@@ -46,7 +46,7 @@ def instalacao_antiga(nome):
         if rel.startswith(("emblemas/", "marca/", "referencias/")): continue
         p = os.path.join(d, rel); os.makedirs(os.path.dirname(p), exist_ok=True)
         open(p, "wb").write(dados)
-    ip = os.path.join(d, "overlay_iracing.py"); t = open(ip, encoding="utf-8").read().replace('BUILD = "bc"', 'BUILD = "ae"')
+    ip = os.path.join(d, "overlay_iracing.py"); t = open(ip, encoding="utf-8").read().replace('BUILD = "bf"', 'BUILD = "ae"')
     open(ip, "w", encoding="utf-8").write(t)
     lista = sorted(r for r in programa if r.endswith(".py") and "/" not in r and r not in ("overlay_lmu.py", "overlay_iracing.py"))
     for rel in lista[:3]:                                       # alterados
@@ -91,7 +91,7 @@ finally:
 rc_s, out_s = rodar(d, "--simular")
 confere(rc_s == 0 and "órfã" in out_s, "dono morto: --simular reconhece trava orfa e retorna 0 (rc %d)" % rc_s)
 rc, out = rodar(d)
-confere(rc == 0 and "órfã" in out and build(d) == "bc", "dono morto: atualizacao remove a trava orfa e conclui (rc %d)" % rc)
+confere(rc == 0 and "órfã" in out and build(d) == "bf", "dono morto: atualizacao remove a trava orfa e conclui (rc %d)" % rc)
 confere(not os.path.exists(os.path.join(d, ".atualizar_lmu.lock")) and not [x for x in os.listdir(d) if x.startswith(".atualizar_lmu.lock")], "nenhuma trava sobra")
 
 # ---- 3. trava orfa: PID inexistente e trava vazia antiga
@@ -99,10 +99,10 @@ d = instalacao_antiga("orfa")
 morto = subprocess.Popen([sys.executable, "-c", "pass"]); morto.wait()
 open(os.path.join(d, ".atualizar_lmu.lock"), "w", encoding="utf-8").write(json.dumps({"pid": morto.pid, "inicio": time.time(), "maquina": __import__("socket").gethostname()}))
 rc, out = rodar(d, "--simular"); confere(rc == 0 and "órfã" in out, "PID inexistente: --simular rc 0 com aviso (rc %d)" % rc)
-rc, out = rodar(d); confere(rc == 0 and build(d) == "bc" and dados_ok(d), "PID inexistente: atualiza, dados do usuario intactos (rc %d)" % rc)
+rc, out = rodar(d); confere(rc == 0 and build(d) == "bf" and dados_ok(d), "PID inexistente: atualiza, dados do usuario intactos (rc %d)" % rc)
 d = instalacao_antiga("vazia")
 lk = os.path.join(d, ".atualizar_lmu.lock"); open(lk, "w").close(); velho = time.time() - 3600; os.utime(lk, (velho, velho))
-rc, out = rodar(d); confere(rc == 0 and build(d) == "bc", "trava vazia antiga e orfa: atualiza (rc %d)" % rc)
+rc, out = rodar(d); confere(rc == 0 and build(d) == "bf", "trava vazia antiga e orfa: atualiza (rc %d)" % rc)
 d = instalacao_antiga("recente")
 lk = os.path.join(d, ".atualizar_lmu.lock"); open(lk, "w").close()
 rc, out = rodar(d); confere(rc == 4, "trava vazia RECEM-criada conta como ativa: rc 4 (rc %d)" % rc)
@@ -147,7 +147,7 @@ confere(rc == 1 and "revertidas" in out, "reversao (%s): rc 1 e alteracoes rever
 restante = {r: h for r, h in arvore(d).items() if not r.startswith(("backup_pre_", ".atualizacao_"))}
 confere(restante == {r: h for r, h in antes.items()}, "reversao: arvore identica a de antes (diferencas: %s)" % sorted(set(restante.items()) ^ set(antes.items()))[:3])
 confere(not os.path.exists(os.path.join(d, ".atualizar_lmu.lock")), "reversao: trava removida")
-rc, out = rodar(d); confere(rc == 0 and build(d) == "bc" and dados_ok(d), "depois de liberar o arquivo, a atualizacao conclui")
+rc, out = rodar(d); confere(rc == 0 and build(d) == "bf" and dados_ok(d), "depois de liberar o arquivo, a atualizacao conclui")
 
 # ---- 6. pacote adulterado
 adul = os.path.join(TMP, "pacote_adulterado"); shutil.copytree(PKG, adul)

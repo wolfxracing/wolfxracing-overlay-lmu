@@ -2,6 +2,9 @@
 
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e [SemVer](https://semver.org/lang/pt-BR/).
 
+## 1.8.4 (publicacao da build bf)
+- Versao 1.8.4 = codigo da build bf (auditada e aprovada). Nesta etapa mudam so os numeros de versao (`VERSAO_PRODUTO` 1.8.4, `BUILD` bf) e o CHANGELOG; nenhum codigo de funcionalidade foi alterado.
+
 ## 1.8.4 (em preparacao, build bf - nao publicada) - correcoes da auditoria da build be
 Entrega estritamente corretiva: nenhuma funcao nova; calculos do Coach, telemetria, FOV, Danos, Cronograma, Classificacao, configuracoes e atualizador LMU inalterados.
 - **P2.1 - Curvas, lacuna medida em metros:** `traco_confiavel` usava `max(1, int(15 / tamanho_do_trecho))` amostras, entao aceitava UMA amostra ausente mesmo quando um trecho passava de 15 m (pista de 20 km com 1000 trechos = 20 m). Agora a lacuna e a distancia fisica real (amostras seguidas x tamanho do trecho) e e recusada acima de 15 m: 4 km aceita ate 3 amostras seguidas (12 m), 13 km aceita 1 (13 m), 16/20/21 km nao aceitam nenhuma (analise indisponivel, nada estimado). Limites de 10 % de cobertura, 15 m seguidos e +-30 m do apice mantidos.
@@ -203,6 +206,22 @@ Entrega estritamente corretiva: nenhuma funcao nova; telemetria, Coach (calculo)
 - Reparo opcional entra na limpeza das marcas; rotulo "Local indefinido" no lugar de "Fora da pista" para contatos sem direcao.
 - Cada impacto e gravado no overlay_log.txt (zona, tipo, g, reparo, incidentes) para diagnostico.
 - Novo teste teste_v18_danos.py (10 verificacoes). Sem homologacao em jogo real.
+
+## [1.8.4] - 2026-12-03
+
+### Resumo da versao 1.8.4 (builds bd, be e bf)
+- Coach: barra de distancia ate o ponto de freada da referencia (marcas de 200, 150, 100 e 50 m; vermelha para freada, amarela para tirada de pe). Item proprio na Central.
+- Velocidade nas curvas: analise da ultima curva - tempo ganho/perdido no trecho, diferenca no apice e traco de velocidade contra a sua passagem mais rapida. Sem amostras confiaveis a analise fica indisponivel (nada inventado): no maximo 10 % sem medida, lacuna maxima de 15 m reais, apice medido a +-30 m. Lacunas aceitas aparecem como estimadas ("~"). Esses limites sao conservadores e ainda dependem de calibracao com telemetria real.
+- Setores: layout em cartoes; ordem e destaque pelo contrato `concluido` / `ultimo` / `em_andamento`; pista e carro no cabecalho; referencia visual congelada propria.
+- Quem ja usa o overlay: barra do Coach e analise das Curvas entram DESLIGADAS (liga na Central); nenhuma outra preferencia muda. Instalacao nova: itens ligados.
+- Robustez: dados incompletos ou invalidos (inclusive NaN, infinito e numeros fora do alcance) nao encerram o overlay no desenho do Coach e das Curvas; aparecem como "--" e ficam registrados no log.
+- Calculos do Coach, FOV, Danos, Cronograma, Classificacao, configuracoes dos usuarios e atualizador LMU inalterados.
+
+### O que foi validado de fato
+- GitHub Actions, Windows Server 2025, Python 3.12, PySide6/Qt 6.12, codigo da build bf: Windows nativo 65/65 suites e Windows offscreen (com as fontes do Windows) 65/65 suites com codigo de saida 0. O workflow de publicacao roda de novo a suite obrigatoria no commit exato da tag antes de publicar.
+- PC de desenvolvimento (Windows 11, Qt nativo): 65/65 suites.
+- Auditoria independente (ChatGPT) das builds bd, be e bf aprovada; o ultimo ponto (numero fora do alcance, `OverflowError`) foi corrigido e testado antes da publicacao.
+- **Simulador real e Stream Deck real: testados pelo Adriano (dono) no iRacing e no LMU, com Stream Deck fisico, na build bf, e aprovados (relato do dono em 03/12/2026; nao ha log desse teste anexado). Os testes automaticos usam dados sinteticos e modo demo.**
 
 ## [1.8.3] - 2026-11-23
 
