@@ -10532,6 +10532,113 @@ class JanelaCoach(JanelaBase):
             return COR_LARANJA
         return COR_VERMELHO
 
+    @staticmethod
+    def _num_ok(v):
+        """build bf: numero finito (texto numerico aceito; bool, lista, dict, NaN e infinito nao) ou None."""
+        if isinstance(v, bool) or not isinstance(v, (int, float, str)):
+            return None
+        try:
+            f = float(v)
+        except (TypeError, ValueError):
+            return None
+        return f if math.isfinite(f) else None
+
+    @classmethod
+    def normalizar_coach(cls, c):
+        """build bf (auditoria da build be, P2.2): prepara o resumo do Coach SO para o desenho. Excecao dentro do paintEvent encerra o
+        processo (PySide 6.12), entao campo ausente ou de tipo errado vira 'ausente' (o desenho mostra '--') e cada problema e
+        devolvido para ir ao log - nada e escondido em silencio. Valores validos passam iguais (o desenho com payload completo nao
+        muda) e o dicionario recebido nao e alterado (os calculos do Coach ficam intocados). Devolve (coach, problemas)."""
+        if c is None:
+            return None, []
+        if not isinstance(c, dict):
+            return None, ["coach (nao e dicionario)"]
+        prob = []
+
+        def texto(d, k, rot):
+            v = d.get(k)
+            if v is None or isinstance(v, str):
+                return v
+            prob.append(rot)
+            return None
+
+        def sub(d, k, rot):
+            v = d.get(k)
+            if v is None or isinstance(v, dict):
+                return None if v is None else dict(v)
+            prob.append(rot)
+            return None
+
+        def num(d, k, rot, cru=False):
+            v = d.get(k)
+            if v is None:
+                return None
+            f = cls._num_ok(v)
+            if f is None:
+                prob.append(rot)
+                return None
+            return v if cru else f
+
+        c2 = dict(c)
+        for k, f in (("fonte", texto), ("ritmo_texto", texto), ("aviso", texto), ("delta", num), ("feedback", sub), ("stint", sub)):
+            if k in c2:
+                c2[k] = f(c, k, k)
+        fb = c2.get("feedback")
+        if fb is not None and "texto" in fb:
+            fb["texto"] = texto(fb, "texto", "feedback.texto") or ""
+        st = c2.get("stint")
+        if st is not None and "texto" in st:
+            st["texto"] = texto(st, "texto", "stint.texto")
+        if "proxima" in c2:
+            pr = sub(c, "proxima", "proxima")
+            if pr:
+                for k in ("n", "total", "dist_m"):
+                    if k not in pr:
+                        prob.append(f"proxima.{k} ausente")
+                for k, cru in (("dist_m", False), ("vel_apice", False), ("n", True), ("total", True)):
+                    if k in pr:
+                        pr[k] = num(pr, k, f"proxima.{k}", cru)
+                m = pr.get("marcha")
+                if m is not None and not isinstance(m, str) and cls._num_ok(m) is None:
+                    prob.append("proxima.marcha")
+                    pr["marcha"] = None
+                cont = pr.get("contagem")
+                if cont is not None and not isinstance(cont, str):
+                    if cls._num_ok(cont) is None:
+                        prob.append("proxima.contagem")
+                        pr["contagem"] = None
+                    else:
+                        pr["contagem"] = str(cont)
+                if "plano" in pr:
+                    pl = sub(pr, "plano", "proxima.plano")
+                    if pl:
+                        for k in ("pico_pct", "acel_saida_pct"):
+                            if k in pl:
+                                pl[k] = num(pl, k, f"proxima.plano.{k}", True)
+                    pr["plano"] = pl
+                if "melhor_sua" in pr:
+                    ms = sub(pr, "melhor_sua", "proxima.melhor_sua")
+                    if ms is not None and "texto" in ms:
+                        ms["texto"] = texto(ms, "texto", "proxima.melhor_sua.texto")
+                    pr["melhor_sua"] = ms
+            c2["proxima"] = pr
+        return c2, prob
+
+    @classmethod
+    def texto_freada(cls, pr):
+        """Linha 'C3 de 9 | freada 84 m | F85% trail A60%' (mesmo texto de antes com dados completos). build bf: numero ausente ou
+        invalido aparece como '--' em vez de derrubar o desenho."""
+        def v(x):
+            return "--" if x is None else x
+        dist = cls._num_ok(pr.get("dist_m"))
+        txt = (f"C{v(pr.get('n'))} de {v(pr.get('total'))} | {'tirada' if pr.get('tipo') == 'tirada' else 'freada'} "
+               + (f"{dist:.0f} m" if dist is not None else "-- m"))
+        pl = pr.get("plano")
+        if pl and isinstance(pl, dict):
+            txt += (f" | F{v(pl.get('pico_pct'))}%" + (" trail" if pl.get("trail") else "")
+                    + (f" A{pl['acel_saida_pct']}%" if pl.get("acel_saida_pct") is not None else ""))
+        return txt
+
     @classmethod
     def fracao_barra(cls, pr):
         """1.8.4: quanto da barra esta preenchido (0 = longe, 1 = no ponto de freada recomendado). Sem proxima zona = 0;
@@ -10588,7 +10695,9 @@ class JanelaCoach(JanelaBase):
         d = self.dados
         if not self._fundo(p, d["conectado"]):
             return
-        c = d.get("coach")
+        c, problemas = self.normalizar_coach(d.get("coach"))          # build bf (P2.2): payload incompleto nao derruba o desenho
+        if problemas:
+            registrar_aviso("Coach: dados incompletos ou invalidos ignorados no desenho: " + ", ".join(sorted(set(problemas))))
         if (not c or c.get("estado") != "ok") and not self.config["travado"] and not (c and c.get("estado") == "gravando"):
             c = self._exemplo()
         p.setFont(fonte_titulo(11, p=p))
@@ -10627,7 +10736,7 @@ class JanelaCoach(JanelaBase):
                 elif cont:
                     cor, grande = COR_LARANJA, cont
                 else:
-                    cor, grande = QColor(255, 255, 255), f"{pr['dist_m']:.0f} m"
+                    cor, grande = QColor(255, 255, 255), (f"{pr['dist_m']:.0f} m" if pr.get("dist_m") is not None else "-- m")
                 p.setPen(cor)
                 p.setFont(fonte(40 if (len(grande) <= 5 or grande.endswith(" m")) else 29, QFont.Bold, p=p))
                 p.drawText(QRectF(14, 28, 196, 56), Qt.AlignLeft | Qt.AlignVCenter, grande)
@@ -10637,10 +10746,7 @@ class JanelaCoach(JanelaBase):
                 p.setPen(COR_CINZA)
                 p.setFont(fonte(10, QFont.DemiBold, p=p))
                 p.drawText(QRectF(14, 84, 190, 14), Qt.AlignLeft | Qt.AlignVCenter, QFontMetrics(p.font()).elidedText(
-                                   f"C{pr['n']} de {pr['total']} | {'tirada' if pr.get('tipo') == 'tirada' else 'freada'} {pr['dist_m']:.0f} m"
-                                   + (f" | F{pr['plano']['pico_pct']}%" + (" trail" if pr['plano'].get('trail') else "")
-                                     + (f" A{pr['plano']['acel_saida_pct']}%" if pr['plano'].get('acel_saida_pct') is not None else "") if pr.get("plano") else ""),
-                                   Qt.ElideRight, 192))
+                                   self.texto_freada(pr), Qt.ElideRight, 192))
                 self._fecha(p)
             if self._abre(p, "marcha"):
                 p.setFont(fonte(10, QFont.DemiBold, p=p))
@@ -10656,7 +10762,7 @@ class JanelaCoach(JanelaBase):
                 p.drawText(QRectF(284, 30, 70, 14), Qt.AlignLeft | Qt.AlignVCenter, "APICE")
                 p.setPen(QColor(255, 255, 255))
                 p.setFont(fonte(22, QFont.DemiBold, p=p))
-                p.drawText(QRectF(284, 44, 72, 40), Qt.AlignLeft | Qt.AlignVCenter, fmt_dec(pr["vel_apice"], 0))
+                p.drawText(QRectF(284, 44, 72, 40), Qt.AlignLeft | Qt.AlignVCenter, fmt_dec(pr.get("vel_apice"), 0))
                 self._fecha(p)
         elif self._abre(p, "proxima"):
             p.setPen(COR_CINZA)

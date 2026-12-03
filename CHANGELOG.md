@@ -2,6 +2,15 @@
 
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e [SemVer](https://semver.org/lang/pt-BR/).
 
+## 1.8.4 (em preparacao, build bf - nao publicada) - correcoes da auditoria da build be
+Entrega estritamente corretiva: nenhuma funcao nova; calculos do Coach, telemetria, FOV, Danos, Cronograma, Classificacao, configuracoes e atualizador LMU inalterados.
+- **P2.1 - Curvas, lacuna medida em metros:** `traco_confiavel` usava `max(1, int(15 / tamanho_do_trecho))` amostras, entao aceitava UMA amostra ausente mesmo quando um trecho passava de 15 m (pista de 20 km com 1000 trechos = 20 m). Agora a lacuna e a distancia fisica real (amostras seguidas x tamanho do trecho) e e recusada acima de 15 m: 4 km aceita ate 3 amostras seguidas (12 m), 13 km aceita 1 (13 m), 16/20/21 km nao aceitam nenhuma (analise indisponivel, nada estimado). Limites de 10 % de cobertura, 15 m seguidos e +-30 m do apice mantidos.
+- **P2.2 - Coach, payload incompleto:** o desenho do Coach lia `dist_m`, `n`, `total`, `vel_apice` e o plano de freada direto do dicionario; campo ausente ou invalido levantava excecao no desenho, o que no PySide6 6.12 encerra o overlay inteiro. Tratamento localizado (`JanelaCoach.normalizar_coach`, so para o desenho): campo ausente, nulo, de tipo errado, NaN ou infinito aparece como "--"; cada problema vai para o log (aviso "Coach: dados incompletos ou invalidos...", uma vez por tipo), sem esconder a falha. Com payload completo o desenho e pixel a pixel identico ao da build be. O calculo do Coach nao mudou.
+- **P3 - Calibracao:** limites mantidos e documentados como dependentes de calibracao com telemetria real. A quantidade de amostras interpoladas fica exposta: `ov_curvas.avaliar_traco` (motivo, amostras faltando, maior lacuna em metros) e o campo `interpoladas` (sua passagem e referencia) na analise da curva, sem mudar os campos existentes.
+- Testes novos: `teste_v184_bf_correcoes` (165 conferencias; falha na build be com 76 falhas, 45 desenhos do Coach encerravam o processo; passa na bf).
+- Numeros de versao no codigo continuam 1.8.3/bc ate a publicacao da 1.8.4.
+- **Sem homologacao em simulador real e sem Stream Deck real.**
+
 ## 1.8.4 (em preparacao, build be - nao publicada) - correcoes da auditoria da build bd
 Entrega estritamente corretiva: nenhuma funcao nova; telemetria, Coach (calculo), FOV, Danos, Cronograma, Classificacao e atualizador LMU inalterados.
 - **P1 - Setores, ordem das linhas:** o calculo marcava como "ao vivo" todos os setores ja concluidos na volta e a janela usava o primeiro marcado (com S1 e S2 concluidos mostrava S2, S3, S1). Contrato agora explicito em `AnaliseSetores.exibicao`: `concluido` (setor concluido nesta volta), `ultimo` (o concluido mais recente, no maximo um) e `em_andamento` (onde o carro esta). Ordem: comeca no setor seguinte ao ultimo concluido e termina nele (S1 e S2 concluidos = S3, S1, S2); so o ultimo concluido fica destacado. A demonstracao segue o mesmo contrato.
