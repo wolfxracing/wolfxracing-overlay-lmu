@@ -232,7 +232,7 @@ Entrega estritamente corretiva: nenhuma funcao nova; telemetria, Coach (calculo)
 - GitHub Actions, Windows Server 2025, Python 3.12, PySide6/Qt 6.12, codigo da build bf: Windows nativo 65/65 suites e Windows offscreen (com as fontes do Windows) 65/65 suites com codigo de saida 0. O workflow de publicacao roda de novo a suite obrigatoria no commit exato da tag antes de publicar.
 - PC de desenvolvimento (Windows 11, Qt nativo): 65/65 suites.
 - Auditoria independente (ChatGPT) das builds bd, be e bf aprovada; o ultimo ponto (numero fora do alcance, `OverflowError`) foi corrigido e testado antes da publicacao.
-- **Simulador real e Stream Deck real: testados pelo Adriano (dono) no iRacing e no LMU, com Stream Deck fisico, na build bf, e aprovados (relato do dono em 03/12/2026; nao ha log desse teste anexado). Os testes automaticos usam dados sinteticos e modo demo.**
+- **Simulador real e Stream Deck real: NAO testados na 1.8.4.** Correcao de 03/12/2026: o teste do Adriano no iRacing, no LMU e com Stream Deck fisico foi feito na 1.8.3 (build bc), que era a versao instalada; a nota publicada originalmente dizia build bf por engano (conferido no overlay_log). Teste da 1.8.4 em simulador real pendente. Os testes automaticos usam dados sinteticos e modo demo.
 
 ## [1.8.3] - 2026-11-23
 

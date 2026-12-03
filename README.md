@@ -19,7 +19,7 @@ Overlay gratuito e de código aberto para **Le Mans Ultimate (LMU)** no Windows,
 
 ## Novidades da 1.8.4
 
-**Coach** com barra de distância até o ponto de freada da referência; **Curvas** com a análise da última curva (tempo ganho ou perdido no trecho, diferença de velocidade no ápice e traçado de velocidade contra a sua passagem mais rápida); **Setores** em cartões, com o último setor concluído em destaque e pista e carro no cabeçalho. Quem já usa o overlay recebe a barra do Coach e a análise das Curvas **desligadas** (ligue em *Central > Personalizar > Elementos*). Testada pelo mantenedor no simulador real (iRacing e LMU) e com Stream Deck físico. Detalhes no [CHANGELOG](CHANGELOG.md).
+**Coach** com barra de distância até o ponto de freada da referência; **Curvas** com a análise da última curva (tempo ganho ou perdido no trecho, diferença de velocidade no ápice e traçado de velocidade contra a sua passagem mais rápida); **Setores** em cartões, com o último setor concluído em destaque e pista e carro no cabeçalho. Quem já usa o overlay recebe a barra do Coach e a análise das Curvas **desligadas** (ligue em *Central > Personalizar > Elementos*). Validada com testes automáticos e dados simulados; o teste em simulador real e com Stream Deck físico da 1.8.4 está pendente. Detalhes no [CHANGELOG](CHANGELOG.md).
 
 <p>
 <img src="docs/imagens/overlay_coach.png" alt="Coach com a barra de distância até a freada" width="32%">
