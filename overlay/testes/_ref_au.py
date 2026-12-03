@@ -17,9 +17,9 @@ ZIP = os.path.join(PASTA_REF, "referencia_au.zip")
 SHA = os.path.join(PASTA_REF, "SHA256_referencia_au.txt")
 
 
-def hashes_esperados():
+def hashes_esperados(sha=SHA):
     out = {}
-    with open(SHA, encoding="utf-8") as f:
+    with open(sha, encoding="utf-8") as f:
         for ln in f:
             partes = ln.split()
             if len(partes) == 2:
@@ -27,10 +27,10 @@ def hashes_esperados():
     return out
 
 
-def conferir_zip():
+def conferir_zip(zip_=ZIP, sha=SHA):
     """(ok, mensagem): o zip tem exatamente os arquivos e os hashes registrados."""
-    esperado = hashes_esperados()
-    with zipfile.ZipFile(ZIP) as z:
+    esperado = hashes_esperados(sha)
+    with zipfile.ZipFile(zip_) as z:
         nomes = sorted(z.namelist())
         if nomes != sorted(esperado):
             return False, f"arquivos do zip {nomes} != {sorted(esperado)}"
@@ -41,8 +41,9 @@ def conferir_zip():
     return True, "ok"
 
 
-def _rodar(casos, pasta_codigo, tempo_limite=600):
-    """Desenha os casos num PROCESSO NOVO que usa os arquivos de pasta_codigo (primeiro no caminho de importacao). {id: QImage}."""
+def _rodar(casos, pasta_codigo, tempo_limite=600, idioma="pt"):
+    """Desenha os casos num PROCESSO NOVO que usa os arquivos de pasta_codigo (primeiro no caminho de importacao). {id: QImage}.
+    build be: `idioma` (padrao pt, como sempre foi) para as referencias que conferem os idiomas."""
     from PySide6.QtGui import QImage
     tmp = tempfile.mkdtemp(prefix="ref_proc_")
     try:
@@ -51,7 +52,7 @@ def _rodar(casos, pasta_codigo, tempo_limite=600):
         entrada = os.path.join(tmp, "casos.pkl")
         with open(entrada, "wb") as f:
             pickle.dump(casos, f)
-        r = subprocess.run([sys.executable, os.path.join(AQUI, "_render_au.py"), pasta_codigo, entrada, saida],
+        r = subprocess.run([sys.executable, os.path.join(AQUI, "_render_au.py"), pasta_codigo, entrada, saida, idioma],
                            capture_output=True, text=True, timeout=tempo_limite)
         if r.returncode != 0:
             raise RuntimeError("falha ao desenhar em processo separado:\n" + (r.stderr or "")[-1500:])
@@ -66,21 +67,26 @@ def _rodar(casos, pasta_codigo, tempo_limite=600):
         shutil.rmtree(tmp, ignore_errors=True)
 
 
-def desenhar_com_atual(casos):
+def desenhar_com_atual(casos, idioma="pt"):
     """Casos desenhados com os arquivos ATUAIS, em processo novo e limpo (mesmas condicoes da referencia au)."""
-    return _rodar(casos, OVERLAY)
+    return _rodar(casos, OVERLAY, idioma=idioma)
 
 
-def desenhar_com_au(casos):
-    """Casos desenhados com os arquivos CONGELADOS da build au (zip de referencia), em processo novo e limpo. {id: QImage}."""
-    pasta = tempfile.mkdtemp(prefix="ref_au_")
+def desenhar_com_zip(casos, zip_, idioma="pt"):
+    """Casos desenhados com os arquivos CONGELADOS de um zip de referencia, em processo novo e limpo. {id: QImage}."""
+    pasta = tempfile.mkdtemp(prefix="ref_zip_")
     try:
-        with zipfile.ZipFile(ZIP) as z:
+        with zipfile.ZipFile(zip_) as z:
             z.extractall(pasta)
         for d in ("fontes", "emblemas", "marca", "bandeiras", "referencias"):               # recursos que o overlay_iracing.py procura ao lado dele
             origem = os.path.join(OVERLAY, d)
             if os.path.isdir(origem):
                 shutil.copytree(origem, os.path.join(pasta, d))
-        return _rodar(casos, pasta)
+        return _rodar(casos, pasta, idioma=idioma)
     finally:
         shutil.rmtree(pasta, ignore_errors=True)
+
+
+def desenhar_com_au(casos):
+    """Casos desenhados com os arquivos CONGELADOS da build au (zip de referencia), em processo novo e limpo. {id: QImage}."""
+    return desenhar_com_zip(casos, ZIP)

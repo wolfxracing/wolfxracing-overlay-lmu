@@ -19,10 +19,123 @@ import math
 
 BINS = 1000
 VOLTAS_PARA_CONGELAR = 3
+PONTOS_TRACO = 48                 # 1.8.4: pontos do traco de velocidade enviado para a janela (analise da curva)
+FALTA_MAX_TRACO = 0.25            # (traco_preenchido, mantida por compatibilidade; a analise usa traco_confiavel)
+# build be (auditoria P2.2): politica de cobertura da analise da curva - a MESMA para a referencia e para a passagem atual
+COBERTURA_FALTA_MAX = 0.10        # no maximo 10 % dos trechos da curva sem medida
+LACUNA_MAX_M = 15.0               # maior lacuna SEGUIDA que ainda pode ser interpolada (metros reais; build bf)
+# build bf (P3): os tres limites sao conservadores e AINDA DEPENDEM DE CALIBRACAO com telemetria real (nao houve teste em simulador).
+APICE_MEDIDO_M = 30.0             # perto do apice (+-30 m do centro da curva) todos os trechos tem de ser medidos
+
+
+def avaliar_traco(vmin, curva, comprimento, bins=BINS):
+    """build bf: diagnostico do traco de uma curva, com as mesmas regras de traco_confiavel. Devolve um dicionario:
+    motivo (None = confiavel; "pontas" | "invalido" | "cobertura" | "lacuna" | "apice"), faltam (amostras sem medida, que serao
+    interpoladas), maior_lacuna_m (maior lacuna SEGUIDA em metros = amostras seguidas x tamanho do trecho) e dx_m (tamanho do trecho).
+    A lacuna e medida em METROS reais: numa pista de 20 km com 1000 trechos, UMA amostra ausente ja e uma lacuna de 20 m (> 15 m).
+    Os limites (COBERTURA_FALTA_MAX, LACUNA_MAX_M, APICE_MEDIDO_M) sao conservadores e ainda dependem de calibracao com telemetria real."""
+    ini, fim = curva["ini"], curva["fim"]
+    trecho = list(vmin[ini:fim + 1])
+    dx = (comprimento if _finito(comprimento) and comprimento > 0 else 4000.0) / float(bins)
+    faltam, seguidas, maior = 0, 0, 0
+    for v in trecho:
+        if v is None:
+            faltam += 1
+            seguidas += 1
+            maior = max(maior, seguidas)
+        else:
+            seguidas = 0
+    d = {"motivo": None, "faltam": faltam, "maior_lacuna_m": maior * dx, "dx_m": dx}
+    if len(trecho) < 2 or trecho[0] is None or trecho[-1] is None:
+        d["motivo"] = "pontas"
+    elif any(v is not None and not _finito(v) for v in trecho):
+        d["motivo"] = "invalido"
+    elif faltam > COBERTURA_FALTA_MAX * len(trecho):
+        d["motivo"] = "cobertura"
+    elif maior * dx > LACUNA_MAX_M + 1e-9:                     # build bf (P2.1): distancia fisica real (antes: max(1, ...) amostras)
+        d["motivo"] = "lacuna"
+    else:
+        raio = int(math.ceil(APICE_MEDIDO_M / dx))
+        centro = curva.get("centro", (ini + fim) // 2)
+        if any(vmin[i] is None for i in range(max(ini, centro - raio), min(fim, centro + raio) + 1)):
+            d["motivo"] = "apice"
+    return d
+
+
+def traco_confiavel(vmin, curva, comprimento, bins=BINS):
+    """build be: velocidade de cada trecho da curva, ou None se a estimativa nao for confiavel. Devolve (traco, estimado).
+    Regras (iguais para referencia e passagem): pontas medidas; no maximo COBERTURA_FALTA_MAX sem medida; nenhuma lacuna seguida
+    maior que LACUNA_MAX_M METROS (build bf: amostras seguidas x tamanho do trecho); nenhum trecho sem medida a menos de
+    APICE_MEDIDO_M do centro da curva. Lacunas que passam nas regras sao interpoladas e o resultado sai marcado como estimado
+    (nunca como medicao exata). Diagnostico detalhado (quantas amostras interpoladas, maior lacuna): avaliar_traco."""
+    d = avaliar_traco(vmin, curva, comprimento, bins)
+    if d["motivo"] is not None:
+        return None, False
+    ini, fim = curva["ini"], curva["fim"]
+    if d["faltam"] == 0:
+        return [float(v) for v in vmin[ini:fim + 1]], False
+    return traco_preenchido(vmin, ini, fim), True
+
+
+def tempo_no_trecho(vel_kmh, comprimento, bins=BINS):
+    """Tempo (s) para percorrer os trechos com essas velocidades (km/h): soma de distancia / velocidade de cada trecho.
+    Vem so da velocidade medida do carro em cada trecho. None se faltar velocidade valida."""
+    if not vel_kmh:
+        return None
+    dx = comprimento / float(bins)
+    t = 0.0
+    for v in vel_kmh:
+        if v is None or not _finito(v) or v < 5.0:
+            return None
+        t += dx / (v / 3.6)
+    return t
+
+
+def traco_preenchido(vmin, ini, fim):
+    """Velocidade de cada trecho da curva; lacunas curtas preenchidas por interpolacao linear entre trechos medidos.
+    None se faltar mais que FALTA_MAX_TRACO ou se faltar a ponta."""
+    trecho = list(vmin[ini:fim + 1])
+    if not trecho:
+        return None
+    faltam = sum(1 for v in trecho if v is None)
+    if faltam > FALTA_MAX_TRACO * len(trecho) or trecho[0] is None or trecho[-1] is None:
+        return None
+    i = 0
+    while i < len(trecho):
+        if trecho[i] is None:
+            j = i
+            while trecho[j] is None:
+                j += 1
+            a, b = trecho[i - 1], trecho[j]
+            for k in range(i, j):
+                trecho[k] = a + (b - a) * (k - i + 1) / (j - i + 1)
+            i = j
+        i += 1
+    return trecho
+
+
+def reamostrar(valores, n=PONTOS_TRACO):
+    if not valores:
+        return []
+    if len(valores) == 1:
+        return [float(valores[0])] * n
+    saida = []
+    for k in range(n):
+        x = k * (len(valores) - 1) / (n - 1)
+        i = int(x)
+        f = x - i
+        b = valores[min(i + 1, len(valores) - 1)]
+        saida.append(round(valores[i] + (b - valores[i]) * f, 2))
+    return saida
 
 
 def _finito(v):
-    return v is not None and isinstance(v, (int, float)) and math.isfinite(v)
+    if v is None or not isinstance(v, (int, float)):
+        return False
+    try:
+        return math.isfinite(v)
+    except OverflowError:                 # build bf (auditoria da bf): inteiro grande demais para float (10**500) = nao finito
+        return False
 
 
 def preencher(perfil, max_faltando=0.08):
@@ -127,6 +240,8 @@ class AnalisadorCurvas:
         self._melhor_media = None
         self.comprimento = 4000.0
         self.ultima = None                # ultima curva concluida (dict)
+        self.ref_curva = []               # 1.8.4: por curva, a passagem MAIS RAPIDA (tempo no trecho) das voltas validas: {"t", "traco"}
+        self.analise = None               # 1.8.4: analise da ultima curva concluida contra essa passagem
         self.volta_anterior = None        # resumo da ultima volta valida
         self._zerar_volta()
         self._ultimo_bin = None
@@ -187,8 +302,31 @@ class AnalisadorCurvas:
             if v is None:
                 continue
             res = self._montar(k, v, a)
+            an = self._analisar(k)
+            res["analise"] = an
+            self.analise = an                  # build be (P2.1): sempre a analise DESTA curva (indisponivel = sem grafico/delta)
             self._vivas.append(res)
             self.ultima = res
+
+    def _analisar(self, k):
+        """1.8.4: tempo e velocidade desta passagem pela curva contra a sua passagem mais rapida (voltas validas anteriores).
+        dt > 0 = mais lento. build be: sempre devolve a analise da curva k; sem referencia ou sem cobertura confiavel ela vem
+        indisponivel ({"n", "motivo": "sem_referencia" | "amostras", "dt": None}), sem grafico e sem delta."""
+        c = self.curvas[k]
+        ref = self.ref_curva[k] if k < len(self.ref_curva) else None
+        if ref is None:
+            return {"n": k + 1, "motivo": "sem_referencia", "dt": None}
+        traco, estimado = traco_confiavel(self._vmin, c, self.comprimento, self.bins)
+        t = tempo_no_trecho(traco, self.comprimento, self.bins) if traco else None
+        if t is None:
+            return {"n": k + 1, "motivo": "amostras", "dt": None}
+        interp = avaliar_traco(self._vmin, c, self.comprimento, self.bins)["faltam"]       # build bf (P3)
+        if len(traco) != len(ref["traco"]):
+            return {"n": k + 1, "motivo": "sem_referencia", "dt": None}
+        return {"n": k + 1, "dt": round(t - ref["t"], 3), "dif_apice": round(min(traco) - min(ref["traco"]), 1),
+                "atual": reamostrar(traco), "ref": reamostrar(ref["traco"]),
+                "estimado": bool(estimado or ref.get("estimado")),
+                "interpoladas": {"atual": interp, "ref": ref.get("interpoladas", 0)}}      # build bf (P3): amostras interpoladas
 
     def _montar(self, k, v, a):
         melhor = self.melhor[k] if k < len(self.melhor) else None
@@ -223,6 +361,14 @@ class AnalisadorCurvas:
             if v is None:
                 continue
             res.append(self._montar(k, v, a))
+        while len(self.ref_curva) < len(self.curvas):
+            self.ref_curva.append(None)
+        for k, c in enumerate(self.curvas):                            # 1.8.4: passagem mais rapida de cada curva (analise da curva)
+            traco, estimado = traco_confiavel(vmin, c, self.comprimento, self.bins)     # build be: mesmo criterio da passagem atual
+            t = tempo_no_trecho(traco, self.comprimento, self.bins) if traco else None
+            if t is not None and (self.ref_curva[k] is None or t < self.ref_curva[k]["t"]):
+                self.ref_curva[k] = {"t": t, "traco": [float(v) for v in traco], "estimado": estimado,
+                                     "interpoladas": avaliar_traco(vmin, c, self.comprimento, self.bins)["faltam"]}   # build bf (P3)
         for r in res:                                                 # so agora entram no BEST (compara-se com o anterior)
             k = r["n"] - 1
             if self.melhor[k] is None or r["min"] > self.melhor[k]:
@@ -238,23 +384,30 @@ class AnalisadorCurvas:
 
     def _adotar(self, novas):
         """Troca o mapa de curvas aproveitando o BEST das curvas que continuam no mesmo lugar."""
-        antigas, melhor_antigo = self.curvas, self.melhor
+        antigas, melhor_antigo, ref_antiga = self.curvas, self.melhor, self.ref_curva
         tol = max(4, int(round(60.0 * self.bins / self.comprimento)))
-        novo_melhor = []
+        novo_melhor, nova_ref = [], []
         for c in novas:
-            herdado = None
+            herdado, ref = None, None
             for j, a in enumerate(antigas):
                 if abs(a["centro"] - c["centro"]) <= tol and j < len(melhor_antigo):
                     herdado = melhor_antigo[j]
+                    if (a["ini"], a["fim"]) == (c["ini"], c["fim"]) and j < len(ref_antiga):
+                        ref = ref_antiga[j]                     # o traco so vale para o mesmo trecho
                     break
             novo_melhor.append(herdado)
-        self.curvas, self.melhor = novas, novo_melhor
+            nova_ref.append(ref)
+        self.curvas, self.melhor, self.ref_curva = novas, novo_melhor, nova_ref
         self.ultima = None
+        self.analise = None
 
     # ---- saida --------------------------------------------------------------------------------------------------
     def resumo(self, linhas=8):
         if not self.curvas:
             return {"estado": "aprendendo", "voltas_validas": self.voltas_validas, "n": 0, "ultima": None,
-                    "lista": [], "volta_anterior": None}
+                    "lista": [], "volta_anterior": None, "analise": None}
+        an = self.analise
+        if not (an and self.ultima and an.get("n") == self.ultima.get("n")):
+            an = None                                                 # build be (P2.1): nunca a analise de outra curva
         return {"estado": "ok", "voltas_validas": self.voltas_validas, "n": len(self.curvas), "ultima": self.ultima,
-                "lista": list(self._vivas[-linhas:]), "volta_anterior": self.volta_anterior}
+                "lista": list(self._vivas[-linhas:]), "volta_anterior": self.volta_anterior, "analise": an}

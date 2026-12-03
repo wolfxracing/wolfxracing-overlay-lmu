@@ -45,3 +45,11 @@ Vida do pneu (barra e %)¦Tyre life (bar and %)¦Vida del neumático (barra y %)
 Voltas até o fim e alvos por volta¦Laps to the end and per-lap targets¦Vueltas hasta el final y objetivos por vuelta¦Runden bis zum Ende und Ziele pro Runde¦Tours jusqu'à l'arrivée et objectifs par tour¦Giri al termine e obiettivi per giro
 Óleo e água do motor¦Engine oil and water¦Aceite y agua del motor¦Motoröl und Wasser¦Huile et eau du moteur¦Olio e acqua del motore
 Último impacto (há quanto tempo)¦Last impact (how long ago)¦Último impacto (hace cuánto)¦Letzter Aufprall (vor wie langer Zeit)¦Dernier impact (il y a combien de temps)¦Ultimo impatto (quanto tempo fa)
+Cabeçalho (Delta e referência)¦Header (Delta and reference)¦Encabezado (Delta y referencia)¦Kopfzeile (Delta und Referenz)¦En-tête (Delta et référence)¦Intestazione (Delta e riferimento)
+Delta¦Delta¦Delta¦Delta¦Delta¦Delta
+vs melhor volta¦vs best lap¦vs mejor vuelta¦vs beste Runde¦vs meilleur tour¦vs miglior giro
+OTIMA¦OPTIMAL¦ÓPTIMA¦OPTIMAL¦OPTIMAL¦OTTIMALE
+Análise da curva (tempo e traçado)¦Corner analysis (time and trace)¦Análisis de la curva (tiempo y trazado)¦Kurvenanalyse (Zeit und Verlauf)¦Analyse du virage (temps et tracé)¦Analisi della curva (tempo e traccia)
+Análise da curva aparece depois da 1a volta válida¦Corner analysis appears after the 1st valid lap¦El análisis de la curva aparece tras la 1.ª vuelta válida¦Kurvenanalyse erscheint nach der 1. gültigen Runde¦L’analyse du virage apparaît après le 1er tour valide¦L’analisi della curva appare dopo il 1° giro valido
+Curva {#}¦Corner {#}¦Curva {#}¦Kurve {#}¦Virage {#}¦Curva {#}
+Curva {#}: amostras insuficientes para a análise¦Corner {#}: not enough samples for the analysis¦Curva {#}: muestras insuficientes para el análisis¦Kurve {#}: zu wenige Messwerte für die Analyse¦Virage {#} : échantillons insuffisants pour l’analyse¦Curva {#}: campioni insufficienti per l’analisi

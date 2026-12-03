@@ -17,6 +17,20 @@ posição e tempo da volta).
 6. **Ritmo.** Alvo = média das 3 melhores voltas limpas do stint; mostra a diferença da última volta e, se faltar combustível
    para chegar ao fim sem parar, quanto poupar por volta.
 
+## Barra de distância até a freada (1.8.4)
+
+![Coach com a barra de distância](imagens/overlay_coach.png)
+
+Abaixo da linha da próxima curva, uma barra enche conforme o carro se aproxima do **ponto de freada da referência**
+(marcas de 200, 150, 100 e 50 m; a ponta direita é o ponto de freada). Vermelha para freada, amarela para tirada de pé;
+cheia durante a freada. Usa a mesma distância do texto "freada X m". Item próprio em *Personalizar > Elementos*
+("Barra de distância até a freada"); quem já usava o overlay recebe a barra desligada. Desligando itens, a janela encolhe:
+
+![Coach com itens desligados](imagens/overlay_coach_elementos.png)
+
+Se algum dado da referência faltar ou vier inválido, o campo aparece como "--" e o problema fica registrado no
+`overlay_log.txt`; a janela continua funcionando.
+
 ## Menu (bandeja) > "Coach: referência e importação"
 - **Modo:** automático (a **mais rápida** entre a sua e a importada; uma importada de outro carro nunca passa à frente da sua), só a sua, ou só a importada.
 - **Avisos por voz** (voz do Windows): desligado por padrão. Anuncia a curva e a marcha, avalia freadas com problema e avisa

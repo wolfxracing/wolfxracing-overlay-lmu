@@ -2,6 +2,41 @@
 
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e [SemVer](https://semver.org/lang/pt-BR/).
 
+## 1.8.4 (publicacao da build bf)
+- Versao 1.8.4 = codigo da build bf (auditada e aprovada). Nesta etapa mudam so os numeros de versao (`VERSAO_PRODUTO` 1.8.4, `BUILD` bf) e o CHANGELOG; nenhum codigo de funcionalidade foi alterado.
+
+## 1.8.4 (em preparacao, build bf - nao publicada) - correcoes da auditoria da build be
+Entrega estritamente corretiva: nenhuma funcao nova; calculos do Coach, telemetria, FOV, Danos, Cronograma, Classificacao, configuracoes e atualizador LMU inalterados.
+- **P2.1 - Curvas, lacuna medida em metros:** `traco_confiavel` usava `max(1, int(15 / tamanho_do_trecho))` amostras, entao aceitava UMA amostra ausente mesmo quando um trecho passava de 15 m (pista de 20 km com 1000 trechos = 20 m). Agora a lacuna e a distancia fisica real (amostras seguidas x tamanho do trecho) e e recusada acima de 15 m: 4 km aceita ate 3 amostras seguidas (12 m), 13 km aceita 1 (13 m), 16/20/21 km nao aceitam nenhuma (analise indisponivel, nada estimado). Limites de 10 % de cobertura, 15 m seguidos e +-30 m do apice mantidos.
+- **P2.2 - Coach, payload incompleto:** o desenho do Coach lia `dist_m`, `n`, `total`, `vel_apice` e o plano de freada direto do dicionario; campo ausente ou invalido levantava excecao no desenho, o que no PySide6 6.12 encerra o overlay inteiro. Tratamento localizado (`JanelaCoach.normalizar_coach`, so para o desenho): campo ausente, nulo, de tipo errado, NaN ou infinito aparece como "--"; cada problema vai para o log (aviso "Coach: dados incompletos ou invalidos...", uma vez por tipo), sem esconder a falha. Com payload completo o desenho e pixel a pixel identico ao da build be. O calculo do Coach nao mudou.
+- **P3 - Calibracao:** limites mantidos e documentados como dependentes de calibracao com telemetria real. A quantidade de amostras interpoladas fica exposta: `ov_curvas.avaliar_traco` (motivo, amostras faltando, maior lacuna em metros) e o campo `interpoladas` (sua passagem e referencia) na analise da curva, sem mudar os campos existentes.
+- **P3 da auditoria da bf - numero grande demais:** `float(10**500)` levanta `OverflowError` (nao `ValueError`); `JanelaCoach._num_ok`, `JanelaCoach.fracao_barra` e `JanelaCurvas._num` agora tratam esse caso: o valor e descartado (aparece "--"), registrado como invalido no log e o desenho continua.
+- **Mesmo caso no calculo das Curvas:** `ov_curvas._finito` (usado na entrada do analisador, no traco e no tempo da curva) tratava 10**500 com `OverflowError`; agora o valor conta como nao finito (amostra ignorada, comprimento invalido = 4 km), como ja acontecia com NaN e infinito. Demais valores com o mesmo resultado.
+- Testes novos: `teste_v184_bf_correcoes` (192 conferencias; 165 da bf falham na build be com 76 falhas, 45 desenhos do Coach encerravam o processo; as 19 do OverflowError falham no primeiro commit da bf `f859413`, 9 desenhos encerravam o processo; as 8 do `_finito` falham em `88c5dec`; tudo passa agora).
+- Numeros de versao no codigo continuam 1.8.3/bc ate a publicacao da 1.8.4.
+- **Sem homologacao em simulador real e sem Stream Deck real.**
+
+## 1.8.4 (em preparacao, build be - nao publicada) - correcoes da auditoria da build bd
+Entrega estritamente corretiva: nenhuma funcao nova; telemetria, Coach (calculo), FOV, Danos, Cronograma, Classificacao e atualizador LMU inalterados.
+- **P1 - Setores, ordem das linhas:** o calculo marcava como "ao vivo" todos os setores ja concluidos na volta e a janela usava o primeiro marcado (com S1 e S2 concluidos mostrava S2, S3, S1). Contrato agora explicito em `AnaliseSetores.exibicao`: `concluido` (setor concluido nesta volta), `ultimo` (o concluido mais recente, no maximo um) e `em_andamento` (onde o carro esta). Ordem: comeca no setor seguinte ao ultimo concluido e termina nele (S1 e S2 concluidos = S3, S1, S2); so o ultimo concluido fica destacado. A demonstracao segue o mesmo contrato.
+- **P2.1 - Curvas, analise de outra curva:** quando a curva atual nao tinha analise, a janela continuava mostrando o grafico e o delta da curva anterior sob o cartao da atual. Agora a analise e sempre a da ultima curva; sem referencia ou sem amostras suficientes ela fica indisponivel (aviso "Curva N: amostras insuficientes para a analise", sem grafico e sem delta). A janela tambem recusa analise de numero diferente do cartao.
+- **P2.2 - Curvas, ganho ficticio por interpolacao:** removidas 20 amostras seguidas no apice de uma passagem identica, o calculo mostrava -0,112 s e +7,4 km/h. Nova politica de cobertura, igual para a referencia e para a passagem atual: pontas medidas, no maximo 10 % sem medida, nenhuma lacuna seguida maior que 15 m e nenhum trecho sem medida a menos de 30 m do centro da curva. Fora disso, analise indisponivel. Lacunas aceitas sao interpoladas e o resultado aparece como estimado ("~" no delta e no apice).
+- **P2.3 - Layout de quem ja usa o overlay:** configuracao de versao anterior (inclusive a copiada do iRacing) carrega a barra do Coach e a analise das Curvas DESLIGADAS (Coach e Curvas com o mesmo tamanho da 1.8.3); o piloto liga na Central. Uma vez so por configuracao (marcador `layout_184_preservado`); valor ja escolhido pelo piloto nunca e sobrescrito; nenhuma outra preferencia muda. Instalacao nova: itens ligados (padrao da 1.8.4).
+- **P2.4 - Referencia visual dos Setores:** referencia congelada propria da build be (`testes/referencia_be/`, com hash) e teste pixel a pixel com 2, 3 e 7 setores, inicio de volta e setores concluidos, delta positivo/negativo/roxo, sem referencia, resumo e cabecalho desligados, textos longos, fontes de corrida, escala e os 6 idiomas, alem de conferencias de conteudo (cores, destaque, tamanhos, traducao).
+- **P3 - Pista e carro:** voltam ao cabecalho dos Setores, compactos, com reticencias se forem longos; o tamanho da janela nao muda.
+- **Robustez:** barra do Coach e analise das Curvas nao quebram com payload incompleto ou invalido (no PySide6 6.12 uma excecao no desenho encerra o processo).
+- Testes novos: `teste_v184_be_correcoes` (falha na build bd, passa na be), `teste_v184_setores_referencia`. Ajustado: `teste_v184_curvas_analise` (aceitava a analise da curva anterior). `_ref_au`/`_render_au`: idioma opcional (padrao pt, como antes).
+- Numeros de versao no codigo continuam 1.8.3/bc ate a publicacao da 1.8.4.
+- **Sem homologacao em simulador real e sem Stream Deck real.**
+
+## 1.8.4 (em preparacao, build bd - nao publicada)
+- Coach: barra de distancia ate o ponto de freada da referencia, dentro da janela do Coach (marcas de 200, 150, 100 e 50 m; enche conforme o carro se aproxima; vermelha para freada, amarela para tirada de pe; cheia durante a freada). Usa a mesma distancia do texto "freada X m". Item proprio na Central ("Barra de distancia ate a freada"); desligado, a janela volta ao tamanho e ao desenho anteriores.
+- Velocidade nas curvas: analise da ultima curva - tempo ganho/perdido no trecho da curva (soma de distancia / velocidade medida em cada trecho), diferenca de velocidade no apice e traco de velocidade (sua passagem x a sua passagem mais rapida daquela curva nas voltas validas). Sem amostras suficientes na curva, nada e mostrado (nada inventado). Item proprio na Central ("Analise da curva (tempo e tracado)").
+- Setores: layout novo em cartoes - cabecalho "Delta | vs melhor volta"; uma linha por setor (S1, S2...) com o rotulo colorido pelo resultado (verde, vermelho, roxo), tempo ao centro e delta com 3 casas; ordem de volta corrida com o setor ao vivo embaixo; cartao MELHOR / ULTIMA / OTIMA com as diferencas. Mantidos roxo, cores, idiomas e itens liga/desliga.
+- Telemetria, calculos de corrida e configuracoes dos usuarios inalterados. Com os itens novos desligados, Coach e Curvas ficam pixel a pixel iguais a referencia congelada (build au).
+- Testes novos: `teste_v184_coach_barra`, `teste_v184_curvas_analise`, `teste_v184_setores_layout`.
+- **Sem homologacao em simulador real e sem Stream Deck real.**
+
 ## 1.8.3 (publicacao da build bc)
 - Versao 1.8.3 = codigo da build bc da 1.8.2 (auditada), publicado como nova versao porque a release v1.8.2 ja publicada (build ba) nao e reescrita. Mudam so os numeros de versao; nenhum codigo de funcionalidade foi alterado.
 - Publicacao: a primeira tentativa da v1.8.3 foi BLOQUEADA com seguranca pelo validador (nada foi criado): no Windows o texto do `gh` era decodificado em cp1252 e a lista de releases (com acentos) virava resposta invalida. Correcao: saida do `gh` lida como UTF-8; o passo de logs cria a pasta antes de gravar COMMIT.txt. Teste novo com texto UTF-8 fora do cp1252.
@@ -171,6 +206,33 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e
 - Reparo opcional entra na limpeza das marcas; rotulo "Local indefinido" no lugar de "Fora da pista" para contatos sem direcao.
 - Cada impacto e gravado no overlay_log.txt (zona, tipo, g, reparo, incidentes) para diagnostico.
 - Novo teste teste_v18_danos.py (10 verificacoes). Sem homologacao em jogo real.
+
+## [1.8.4] - 2026-12-03
+
+### Resumo da versao 1.8.4 (builds bd, be e bf)
+- Coach: barra de distancia ate o ponto de freada da referencia (marcas de 200, 150, 100 e 50 m; vermelha para freada, amarela para tirada de pe). Item proprio na Central.
+- Velocidade nas curvas: analise da ultima curva - tempo ganho/perdido no trecho, diferenca no apice e traco de velocidade contra a sua passagem mais rapida. Sem amostras confiaveis a analise fica indisponivel (nada inventado): no maximo 10 % sem medida, lacuna maxima de 15 m reais, apice medido a +-30 m. Lacunas aceitas aparecem como estimadas ("~"). Esses limites sao conservadores e ainda dependem de calibracao com telemetria real.
+- Setores: layout em cartoes; ordem e destaque pelo contrato `concluido` / `ultimo` / `em_andamento`; pista e carro no cabecalho; referencia visual congelada propria.
+- Quem ja usa o overlay: barra do Coach e analise das Curvas entram DESLIGADAS (liga na Central); nenhuma outra preferencia muda. Instalacao nova: itens ligados.
+- Robustez: dados incompletos ou invalidos (inclusive NaN, infinito e numeros fora do alcance) nao encerram o overlay no desenho do Coach e das Curvas; aparecem como "--" e ficam registrados no log.
+- Calculos do Coach, FOV, Danos, Cronograma, Classificacao, configuracoes dos usuarios e atualizador LMU inalterados.
+
+### Telas novas
+![Coach com a barra de distancia ate a freada](https://raw.githubusercontent.com/wolfxracing/wolfxracing-overlay-lmu/v1.8.4/docs/imagens/overlay_coach.png)
+
+![Curvas com a analise da ultima curva](https://raw.githubusercontent.com/wolfxracing/wolfxracing-overlay-lmu/v1.8.4/docs/imagens/overlay_curvas.png)
+
+![Setores em cartoes](https://raw.githubusercontent.com/wolfxracing/wolfxracing-overlay-lmu/v1.8.4/docs/imagens/overlay_setores.png)
+
+### Como atualizar
+- Baixe `WolfxRacing_LMU_1.8.4_buildBF_atualizacao_completa.zip`, confira o SHA-256 em `SHA256_v1.8.4.txt` e rode `ATUALIZAR_LMU.bat "<pasta do overlay>"` (faz backup, preserva suas configuracoes e referencias e reverte se algo falhar).
+- Suas configuracoes sao mantidas; a barra do Coach e a analise das Curvas entram desligadas para quem ja usava o overlay (ligue na Central).
+
+### O que foi validado de fato
+- GitHub Actions, Windows Server 2025, Python 3.12, PySide6/Qt 6.12, codigo da build bf: Windows nativo 65/65 suites e Windows offscreen (com as fontes do Windows) 65/65 suites com codigo de saida 0. O workflow de publicacao roda de novo a suite obrigatoria no commit exato da tag antes de publicar.
+- PC de desenvolvimento (Windows 11, Qt nativo): 65/65 suites.
+- Auditoria independente (ChatGPT) das builds bd, be e bf aprovada; o ultimo ponto (numero fora do alcance, `OverflowError`) foi corrigido e testado antes da publicacao.
+- **Simulador real e Stream Deck real: testados pelo Adriano (dono) no iRacing e no LMU, com Stream Deck fisico, na build bf, e aprovados (relato do dono em 03/12/2026; nao ha log desse teste anexado). Os testes automaticos usam dados sinteticos e modo demo.**
 
 ## [1.8.3] - 2026-11-23
 

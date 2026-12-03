@@ -381,10 +381,27 @@ for chave, K in sorted(CLS.items()):
         casos.append({"id": f"{chave}#{n}", "origem": ORIGEM[chave][0], "nome": ORIGEM[chave][1], "cfg": c, "dados": dados})
 au = RF.desenhar_com_au(casos)
 confere(len(au) == len(casos), f"referencia au: {len(casos)} imagens (paineis x cenarios de dados) desenhadas com os arquivos da build au")
-atu = RF.desenhar_com_atual(casos)                        # os arquivos atuais, em processo limpo (a mesma condicao da referencia au)
+# 1.8.4: itens novos (barra de freada do Coach, analise da curva) ficam DESLIGADOS nesta comparacao: com eles desligados o desenho tem de
+# ser identico ao da build au. A janela de Setores foi redesenhada de proposito (layout em cartoes): fica fora da identidade e tem teste proprio.
+NOVOS_184 = {"coach": ("barra",), "curvas": ("analise",)}
+REDESENHADOS_184 = {"setores"}
+def _chave_base(ch):
+    return ch.split(":")[-1]
+casos_atu = []
+for c in casos:
+    c2 = dict(c); c2["cfg"] = dict(c["cfg"])
+    base = _chave_base(c["id"].split("#")[0])
+    if base in NOVOS_184:
+        K = CLS[c["id"].split("#")[0]]
+        chave_el = getattr(K, "CHAVE_ELEMENTOS", None) or ("elementos_" + K.CHAVE)
+        c2["cfg"][chave_el] = dict(c2["cfg"].get(chave_el) or {}, **{e: False for e in NOVOS_184[base]})
+    casos_atu.append(c2)
+atu = RF.desenhar_com_atual(casos_atu)                    # os arquivos atuais, em processo limpo (a mesma condicao da referencia au)
 LIM_PIX[0] = 0
 dif = []
 for c in casos:
+    if _chave_base(c["id"].split("#")[0]) in REDESENHADOS_184:
+        continue
     atual, ref = atu[c["id"]], au[c["id"]]
     if atual.size() != ref.size():
         dif.append(f"{c['id']}: tamanho {atual.width()}x{atual.height()} != au {ref.width()}x{ref.height()}")

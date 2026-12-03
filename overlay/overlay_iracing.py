@@ -166,8 +166,8 @@ except Exception:
     ov_i18n = None
 
 PASTA = _PASTA_BASE
-VERSAO_PRODUTO = "1.8.3"                      # versao do produto; as correcoes da auditoria entram como BUILD (ba = primeira build da 1.8.2)
-BUILD = "bc"                                    # identificacao da entrega (1.8.3 = build bc da 1.8.2, auditada, publicada como nova versao) (aparece no cabecalho do log)
+VERSAO_PRODUTO = "1.8.4"                      # versao do produto; as correcoes da auditoria entram como BUILD (ba = primeira build da 1.8.2)
+BUILD = "bf"                                    # identificacao da entrega (1.8.4 = build bf, auditada) (aparece no cabecalho do log)
 ARQ_CONFIG = PASTA / "config.json"
 ARQ_LOG = PASTA / "overlay_log.txt"
 ARQ_MAPAS = PASTA / "mapas_pistas.json"
@@ -242,6 +242,23 @@ MAX_LINHAS_OUTRAS_CLASSES = 3   # carros mostrados nas demais classes
 # Configuracao (posicoes, travamento e janelas ligadas)
 # --------------------------------------------------------------------------
 _PERFIS = nucleo.GerenciadorPerfis()           # perfis Treino / Classificacao / Corrida (layout por perfil)
+
+
+# build be (auditoria P2.3): itens novos da 1.8.4 que mudam o tamanho de janelas ja existentes. Em configuracao de versao anterior
+# eles entram DESLIGADOS (o layout do piloto nao muda sozinho); ele liga na Central. Instalacao nova: ligados (padrao da 1.8.4).
+ITENS_NOVOS_184 = (("elementos_coach", "barra"), ("elementos_curvas", "analise"))
+
+
+def preservar_layout_184(cfg):
+    """Uma vez so por configuracao (marcador 'layout_184_preservado'): desliga os itens novos que o piloto nunca escolheu.
+    Valor ja gravado pelo piloto nunca e sobrescrito; nenhuma outra preferencia e tocada."""
+    for chave, item in ITENS_NOVOS_184:
+        atual = cfg.get(chave)
+        el = dict(atual) if isinstance(atual, dict) else {}
+        el.setdefault(item, False)
+        cfg[chave] = el
+    cfg["layout_184_preservado"] = True
+    return cfg
 
 
 def carregar_config():
@@ -337,6 +354,7 @@ def carregar_config():
         "daltonismo": "padrao",          # v1.8: "padrao" | "deuteranopia" | "protanopia" | "tritanopia"
         "idioma": "auto",                # build aq: "auto" (segue o Windows) | "pt" | "en" | "es" | "de" | "fr" | "it"
         "central_tema": "classico",      # v1.8: aparencia da Central: "classico" | "grafite" | "gelo" | "ambar"
+        "layout_184_preservado": True,   # build be: instalacao nova ja nasce com os itens da 1.8.4 ligados (nada a preservar)
     }
     # escala por eixo (largura / altura) de cada janela; None = acompanha a escala unica
     for sufixo in ("", "_voltas", "_relativo", "_classificacao", "_mapa", "_radar", "_pneus", "_setores", "_clima", "_danos", "_combustivel", "_forca_g",
@@ -352,6 +370,8 @@ def carregar_config():
         for k_el, v_el in dados.items():          # build x: os elementos liga/desliga de cada painel ('elementos_<painel>') sobrevivem ao reiniciar
             if str(k_el).startswith("elementos_") and isinstance(v_el, dict):
                 padrao[k_el] = v_el
+        if not dados.get("layout_184_preservado"):
+            preservar_layout_184(padrao)
         # Migracao de versoes anteriores: o painel extra virou a janela "Voltas"
         if "mostrar_voltas" not in dados and "painel_extra" in dados:
             padrao["mostrar_voltas"] = bool(dados["painel_extra"])
@@ -1309,6 +1329,18 @@ class RecordesPessoais:
         return {"ref_antes": ref_antes, "roxos": roxos, "melhor_volta": bool(antes) and nova_melhor}
 
 
+def marcar_contrato_setores(linhas):
+    """build be: completa 'ultimo' e 'em_andamento' a partir de 'concluido' (contrato descrito em AnaliseSetores.exibicao).
+    Os setores sao concluidos em ordem (S1, S2...): o ultimo concluido e o de maior indice; o carro esta no seguinte."""
+    feitos = [k for k, ln in enumerate(linhas) if ln.get("concluido")]
+    ultimo = feitos[-1] if feitos else None
+    atual = 0 if ultimo is None else ultimo + 1
+    for k, ln in enumerate(linhas):
+        ln["ultimo"] = k == ultimo
+        ln["em_andamento"] = k == atual
+    return linhas
+
+
 class AnaliseSetores:
     """Mede o tempo de cada setor da volta (com interpolacao no instante de cruzamento) e compara com
     o recorde pessoal guardado para a pista + carro."""
@@ -1429,17 +1461,22 @@ class AnaliseSetores:
             registrar_erro("analise de setores")
 
     def exibicao(self, registro):
-        """Dados prontos para a janela. `registro` = recorde atual da pista + carro (ou None)."""
+        """Dados prontos para a janela. `registro` = recorde atual da pista + carro (ou None).
+        build be - contrato de cada linha (setor):
+          concluido    = setor ja concluido NA VOLTA EM ANDAMENTO (o tempo e desta volta; senao e o da ultima volta);
+          ultimo       = o setor concluido MAIS RECENTE desta volta (no maximo um; nenhum no inicio da volta);
+          em_andamento = o setor em que o carro esta agora (o seguinte ao ultimo concluido; S1 no inicio da volta);
+          ao_vivo      = o mesmo que 'concluido' (nome antigo, mantido por compatibilidade)."""
         n = self.n
         ref = registro if (registro and registro.get("n") == n) else None
         linhas = []
         for k in range(n):
             tempo = delta = None
-            roxo = ao_vivo = False
+            roxo = concluido = False
             fim = self.cruz[k] if k < n - 1 else None
             inicio = (self.cruz[k - 1] if k else 0.0)
             if fim is not None and inicio is not None:        # setor concluido na volta em andamento
-                tempo, ao_vivo = fim - inicio, True
+                tempo, concluido = fim - inicio, True
                 if ref:
                     delta = tempo - ref["setores_melhor"][k]
                     roxo = tempo < ref["melhores_setores"][k] - 1e-9
@@ -1449,7 +1486,8 @@ class AnaliseSetores:
                 if ref_a:
                     delta = tempo - ref_a["setores_melhor"][k]
                     roxo = bool(self.ultima["roxos"][k])
-            linhas.append({"tempo": tempo, "delta": delta, "roxo": roxo, "ao_vivo": ao_vivo})
+            linhas.append({"tempo": tempo, "delta": delta, "roxo": roxo, "concluido": concluido, "ao_vivo": concluido})
+        marcar_contrato_setores(linhas)
         ultima = None
         if self.ultima:
             u = self.ultima
@@ -3040,11 +3078,12 @@ class Telemetria:
         linhas = []
         feitos = int(ciclo * 4)
         for k in range(4):
-            ao_vivo = k < feitos
-            tempo = tempos(volta)[k] if ao_vivo else (tempos(volta - 1)[k] if volta > 0 else None)
+            concluido = k < feitos
+            tempo = tempos(volta)[k] if concluido else (tempos(volta - 1)[k] if volta > 0 else None)
             delta = None if tempo is None else tempo - ref[k]
             linhas.append({"tempo": tempo, "delta": delta,
-                           "roxo": tempo is not None and tempo < melhores[k], "ao_vivo": ao_vivo})
+                           "roxo": tempo is not None and tempo < melhores[k], "concluido": concluido, "ao_vivo": concluido})
+        marcar_contrato_setores(linhas)                          # build be: mesmo contrato do calculo real
         ultima = None
         if volta > 0:
             ult = sum(tempos(volta - 1))
@@ -3207,8 +3246,10 @@ class Telemetria:
             delta = ((numero * 5) % 13 - 6) * 0.9
             lista.append({"n": numero, "min": minimo + delta, "best": minimo, "delta": delta,
                           "volante": (1 if numero % 2 else -1) * (60.0 + 14.0 * (numero % 5))})
-        return {"estado": "ok", "voltas_validas": 4, "n": 12, "ultima": lista[-1], "lista": lista,
-                "volta_anterior": {"perda": 9.4, "ganho": 3.1, "pior_n": 5, "pior_delta": -4.8}}
+        ult = lista[-1]
+        return {"estado": "ok", "voltas_validas": 4, "n": 12, "ultima": ult, "lista": lista,
+                "volta_anterior": {"perda": 9.4, "ganho": 3.1, "pior_n": 5, "pior_delta": -4.8},
+                "analise": JanelaCurvas._analise_exemplo(ult["n"], round(-ult["delta"] * 0.08, 2), ult["delta"])}
 
     @staticmethod
     def _demo_coach(t):
@@ -7382,25 +7423,32 @@ class JanelaRadar(JanelaAutomatica):
     # ---- Janela 8: setores vs melhor volta ---------------------------------------------------
             self._fecha(p)
 class JanelaSetores(JanelaBase):
+    """1.8.4: layout em cartoes. Cabecalho 'Delta | vs melhor volta'; uma linha por setor (rotulo S1, S2... com a cor do resultado,
+    tempo ao centro e delta a direita), em ordem de volta corrida: o setor ao vivo fica embaixo, destacado. Embaixo, um cartao
+    com MELHOR, ULTIMA e OTIMA. Mantem roxo (melhor setor), cores do overlay, idiomas e itens liga/desliga."""
     CHAVE = "setores"
     CHAVE_ATIVO = "mostrar_setores"
     TAXA_HZ = 4.0
     COR_ROXO = QColor(200, 120, 255)
-    ELEMENTOS = (("titulo", "Título e pista/carro"), ("setores", "Tempos dos setores"), ("resumo", "Última, melhor e ótima"))
-
+    ELEMENTOS = (("titulo", "Cabeçalho (Delta e referência)"), ("setores", "Tempos dos setores"), ("resumo", "Última, melhor e ótima"))
+    TOPO = 40                 # cabecalho (cartao 6..36)
+    H_LINHA = 30
+    H_RESUMO = 82             # 10 de respiro + cartao de 66 + 6
+    H_NOTA = 22
 
     def __init__(self, config):
         self._n = 3
         super().__init__(config)
 
-    @staticmethod
-    def altura_para(n):
-        return ALTURA_TOPO_SETORES + n * ALTURA_LINHA_SETOR + 14 + 3 * ALTURA_LINHA_SETOR + 22
+    @classmethod
+    def altura_para(cls, n):
+        return cls.TOPO + n * cls.H_LINHA + cls.H_RESUMO + cls.H_NOTA
 
     def _secoes(self):
-        n, h = self._n, ALTURA_LINHA_SETOR
-        return (("titulo", 0, ALTURA_TOPO_SETORES), ("setores", ALTURA_TOPO_SETORES, n * h),
-                ("resumo", ALTURA_TOPO_SETORES + n * h, 14 + 3 * h), ("nota", ALTURA_TOPO_SETORES + n * h + 14 + 3 * h, 22))
+        n, h = self._n, self.H_LINHA
+        y_res = self.TOPO + n * h
+        return (("titulo", 0, self.TOPO), ("setores", self.TOPO, n * h),
+                ("resumo", y_res, self.H_RESUMO), ("nota", y_res + self.H_RESUMO, self.H_NOTA))
 
     def tamanho(self):
         return (LARGURA_SETORES, self.altura_para(self._n) - self._altura_oculta())
@@ -7420,17 +7468,74 @@ class JanelaSetores(JanelaBase):
             return COR_CINZA
         return COR_VERDE if delta < -0.004 else (COR_VERMELHO if delta > 0.004 else QColor(255, 255, 255))
 
-    def _linha(self, p, y, rotulo, tempo, delta, roxo=False, ao_vivo=False, mostrar_delta=True):
-        h = ALTURA_LINHA_SETOR
-        p.setFont(fonte(11, QFont.Bold, p=p))
-        p.setPen(COR_AMARELO)
-        p.drawText(16, y, 110, h, Qt.AlignLeft | Qt.AlignVCenter, rotulo)
+    @staticmethod
+    def indice_ultimo(linhas):
+        """build be: o setor concluido mais recente desta volta (campo 'ultimo'); dados antigos sem ele: o ULTIMO marcado 'ao_vivo'."""
+        if any("ultimo" in ln for ln in linhas):
+            return next((k for k, ln in enumerate(linhas) if ln.get("ultimo")), None)
+        vivos = [k for k, ln in enumerate(linhas) if ln.get("ao_vivo")]
+        return vivos[-1] if vivos else None
+
+    @classmethod
+    def ordem_linhas(cls, linhas):
+        """Ordem de volta corrida: comeca no setor seguinte ao ultimo concluido e termina nele (o ultimo concluido embaixo).
+        Inicio de volta (nenhum concluido): S1, S2... (embaixo fica o ultimo setor, o mais recente da volta que fechou)."""
+        idx = list(range(len(linhas)))
+        ult = cls.indice_ultimo(linhas)
+        if ult is None:
+            return idx
+        return idx[ult + 1:] + idx[:ult + 1]
+
+    def _cor_rotulo(self, ln):
+        if ln.get("roxo"):
+            return QColor(self.COR_ROXO)
+        d = ln.get("delta")
+        if d is None or abs(d) <= 0.004:
+            return QColor(120, 120, 128)
+        return QColor(COR_VERDE) if d < 0 else QColor(COR_VERMELHO)
+
+    def _linha(self, p, y, rotulo, ln, destaque=False):
+        """build be: `destaque` = o ultimo setor concluido desta volta (so ele, embaixo); o rotulo mais suave = tempo desta volta."""
+        w, h = LARGURA_SETORES, self.H_LINHA
+        x0, x1 = 8.0, w - 8.0
+        if destaque:
+            p.setPen(Qt.NoPen)
+            p.setBrush(QColor(255, 255, 255, 16))
+            p.drawRect(QRectF(x0, y, x1 - x0, h))
+        cor = self._cor_rotulo(ln)
+        grad = QLinearGradient(x0, 0, x0 + 56, 0)
+        c0, c1 = QColor(cor), QColor(cor)
+        c0.setAlpha(150 if not ln.get("ao_vivo", ln.get("concluido")) else 110)
+        c1.setAlpha(0)
+        grad.setColorAt(0.0, c0)
+        grad.setColorAt(1.0, c1)
+        p.fillRect(QRectF(x0, y, 56, h), QBrush(grad))
+        p.setPen(QPen(QColor(255, 255, 255, 34), 1))
+        p.drawLine(QPointF(x0 + 56, y + 4), QPointF(x0 + 56, y + h - 4))
+        p.drawLine(QPointF(x0, y + h), QPointF(x1, y + h))
+        p.setPen(QColor(255, 255, 255))
+        p.setFont(fonte(12, QFont.Bold, p=p))
+        p.drawText(QRectF(x0 + 8, y, 46, h), Qt.AlignLeft | Qt.AlignVCenter, rotulo)
+        tempo = ln.get("tempo")
+        p.setFont(fonte(12, QFont.DemiBold, p=p))
+        p.setPen(COR_CINZA if tempo is None else (self.COR_ROXO if ln.get("roxo") else QColor(235, 235, 240)))
+        p.drawText(QRectF(x0 + 60, y, 140, h), Qt.AlignHCenter | Qt.AlignVCenter, fmt_setor(tempo) if tempo is not None else "--")
+        d = ln.get("delta")
+        p.setPen(self._cor_delta(d))
+        p.setFont(fonte(12, QFont.Bold, p=p))
+        p.drawText(QRectF(x1 - 92, y, 84, h), Qt.AlignRight | Qt.AlignVCenter, f"{d:+.3f}" if d is not None else "")
+
+    def _coluna(self, p, x, w, y, rotulo, tempo, delta, cor_delta, roxo=False):
+        p.setPen(COR_CINZA)
+        p.setFont(fonte(9, QFont.DemiBold, p=p))
+        p.drawText(QRectF(x, y + 6, w, 14), Qt.AlignHCenter | Qt.AlignVCenter, rotulo)
         p.setPen(COR_CINZA if tempo is None else (self.COR_ROXO if roxo else QColor(255, 255, 255)))
-        p.drawText(112, y, 98, h, Qt.AlignRight | Qt.AlignVCenter, fmt_setor(tempo) if tempo is not None else "--")
-        if mostrar_delta:
-            p.setPen(self._cor_delta(delta))
-            p.drawText(214, y, 70, h, Qt.AlignRight | Qt.AlignVCenter,
-                       f"{delta:+.2f}" if delta is not None else "")
+        p.setFont(fonte(13, QFont.Bold, p=p))
+        p.drawText(QRectF(x, y + 21, w, 20), Qt.AlignHCenter | Qt.AlignVCenter, fmt_setor(tempo) if tempo is not None else "--")
+        if delta:
+            p.setPen(cor_delta)
+            p.setFont(fonte(10, QFont.DemiBold, p=p))
+            p.drawText(QRectF(x, y + 42, w, 16), Qt.AlignHCenter | Qt.AlignVCenter, delta)
 
     def paintEvent(self, _evento):
         p = self._pintor()
@@ -7443,35 +7548,49 @@ class JanelaSetores(JanelaBase):
             p.setFont(fonte(11, p=p))
             p.drawText(self._retangulo_base(), Qt.AlignCenter, "Sem dados de setores")
             return
+        w = LARGURA_SETORES
         if self._abre(p, "titulo"):
-            # titulo
+            p.setPen(QPen(QColor(255, 255, 255, 34), 1))
+            p.setBrush(QColor(255, 255, 255, 10))
+            p.drawRoundedRect(QRectF(8, 6, w - 16, 30), 6, 6)
             p.setFont(fonte(12, QFont.Bold, p=p))
-            p.setPen(COR_AMARELO)
-            p.drawText(16, 8, LARGURA_SETORES - 32, 22, Qt.AlignLeft | Qt.AlignVCenter, "VS MELHOR VOLTA")
-            sub = " | ".join(x for x in (st.get("pista"), st.get("carro")) if x)
-            fnt = fonte(8, p=p)
-            p.setFont(fnt)
-            p.setPen(COR_CINZA)
-            p.drawText(16, 30, LARGURA_SETORES - 32, 14, Qt.AlignLeft | Qt.AlignVCenter,
-                       QFontMetrics(fnt).elidedText(sub, Qt.ElideRight, LARGURA_SETORES - 32))
+            p.setPen(QColor(255, 255, 255))
+            p.drawText(QRectF(16, 6, 90, 30), Qt.AlignLeft | Qt.AlignVCenter, "Delta")
+            sub = " | ".join(str(x) for x in (st.get("pista"), st.get("carro")) if x)
+            if sub:                                     # build be (P3): pista e carro de volta, compactos, dentro do mesmo cartao
+                p.setFont(fonte(9, QFont.DemiBold, p=p))
+                p.setPen(COR_CINZA)
+                p.drawText(QRectF(70, 7, w - 86, 14), Qt.AlignRight | Qt.AlignVCenter, "vs melhor volta")
+                fsub = fonte(7, p=p)
+                p.setFont(fsub)
+                p.drawText(QRectF(70, 21, w - 86, 13), Qt.AlignRight | Qt.AlignVCenter,
+                           QFontMetrics(fsub).elidedText(sub, Qt.ElideRight, int(w - 86)))
+            else:
+                p.setFont(fonte(10, QFont.DemiBold, p=p))
+                p.setPen(COR_CINZA)
+                p.drawText(QRectF(100, 6, w - 116, 30), Qt.AlignRight | Qt.AlignVCenter, "vs melhor volta")
             self._fecha(p)
-        y = ALTURA_TOPO_SETORES
+        y = self.TOPO
+        linhas = st["linhas"]
         if self._abre(p, "setores"):
-            for k, ln in enumerate(st["linhas"]):
-                self._linha(p, y + k * ALTURA_LINHA_SETOR, f"Setor {k + 1}:", ln["tempo"], ln["delta"], ln["roxo"], ln["ao_vivo"])
+            ult = self.indice_ultimo(linhas)
+            for pos, k in enumerate(self.ordem_linhas(linhas)):
+                self._linha(p, y + pos * self.H_LINHA, f"S{k + 1}", linhas[k], destaque=(k == ult))
             self._fecha(p)
-        y += len(st["linhas"]) * ALTURA_LINHA_SETOR
+        y += len(linhas) * self.H_LINHA
         if self._abre(p, "resumo"):
-            p.setPen(QPen(QColor(255, 255, 255, 70), 1))
-            p.drawLine(16, y + 5, LARGURA_SETORES - 16, y + 5)
-            y += 10
-            u = st.get("ultima")
-            self._linha(p, y, "Ultima:", u["tempo"] if u else None, u["delta"] if u else None,
-                        bool(u and u["roxo"]))
-            y += ALTURA_LINHA_SETOR
-            self._linha(p, y, "Melhor:", st.get("melhor"), None, mostrar_delta=False)
-            y += ALTURA_LINHA_SETOR
-            self._linha(p, y, "Otima:", st.get("otima"), None, mostrar_delta=False)
+            yc = y + 10
+            p.setPen(QPen(QColor(255, 255, 255, 34), 1))
+            p.setBrush(QColor(255, 255, 255, 10))
+            p.drawRoundedRect(QRectF(8, yc, w - 16, 66), 6, 6)
+            col = (w - 16) / 3.0
+            melhor, otima, u = st.get("melhor"), st.get("otima"), st.get("ultima")
+            self._coluna(p, 8, col, yc, "MELHOR", melhor, "+0.000" if melhor is not None else "", COR_CINZA)
+            du = u.get("delta") if u else None
+            self._coluna(p, 8 + col, col, yc, "ULTIMA", u.get("tempo") if u else None,
+                         f"{du:+.3f}" if du is not None else "", self._cor_delta(du), bool(u and u.get("roxo")))
+            do = (otima - melhor) if (otima is not None and melhor is not None) else None
+            self._coluna(p, 8 + 2 * col, col, yc, "OTIMA", otima, f"{do:+.3f}" if do is not None else "", self._cor_delta(do))
             self._fecha(p)
         if self._abre(p, "nota"):
             if st.get("estimado") or st.get("melhor") is None:
@@ -9581,11 +9700,12 @@ class JanelaCurvas(JanelaBase):
     CHAVE = "curvas"
     CHAVE_ATIVO = "mostrar_curvas"
     TAXA_HZ = 20.0
-    LARG, ALT = 360, 252
+    LARG, ALT = 360, 362
     LINHAS = 5
-    ELEMENTOS = (("titulo", "Título e contador"), ("cartao", "Cartão da última curva"), ("lista", "Lista das últimas curvas"),
+    ELEMENTOS = (("titulo", "Título e contador"), ("cartao", "Cartão da última curva"), ("analise", "Análise da curva (tempo e traçado)"),
+                 ("lista", "Lista das últimas curvas"),
                  ("rodape", "Volta anterior (rodapé)"))
-    SECOES = (("cartao", 30, 70), ("lista", 100, 126), ("rodape", 226, 26))
+    SECOES = (("cartao", 30, 70), ("analise", 100, 110), ("lista", 210, 126), ("rodape", 336, 26))
 
     def tamanho(self):
         return (self.LARG, self._alt_util(self.ALT))
@@ -9600,7 +9720,16 @@ class JanelaCurvas(JanelaBase):
                  {"n": 4, "min": 143.0, "best": 141.0, "delta": 2.0, "volante": -64.0},
                  {"n": 5, "min": 82.0, "best": 90.0, "delta": -8.0, "volante": 171.0}]
         return {"estado": "ok", "voltas_validas": 3, "n": 12, "ultima": lista[-1], "lista": lista,
-                "volta_anterior": {"perda": 11.5, "ganho": 3.0, "pior_n": 5, "pior_delta": -8.0}}
+                "volta_anterior": {"perda": 11.5, "ganho": 3.0, "pior_n": 5, "pior_delta": -8.0},
+                "analise": JanelaCurvas._analise_exemplo(5, 0.63, -3.0)}
+
+    @staticmethod
+    def _analise_exemplo(n, dt, dif_apice):
+        """Traco de exemplo/demonstracao (freada, apice e retomada): o 'atual' freia um pouco mais e sai mais devagar."""
+        import math as _m
+        ref = [round(92 + 108 / (1 + _m.exp((k - 17) / 3.2)) + max(0.0, k - 30) * 2.4, 2) for k in range(48)]
+        atual = [round(v - (0.0 if k < 9 else min(1.0, (k - 9) / 10.0) * (abs(dif_apice) + 2.0 * (1 if k > 30 else 0.4))), 2) for k, v in enumerate(ref)]
+        return {"n": n, "dt": dt, "dif_apice": dif_apice, "atual": atual, "ref": ref}
 
     @staticmethod
     def _cor_delta(delta):
@@ -9619,6 +9748,99 @@ class JanelaCurvas(JanelaBase):
         if graus is None or abs(graus) < 1.0:
             return "0\u00b0"
         return f"{'E' if graus > 0 else 'D'} {abs(graus):.0f}\u00b0"           # padrao do overlay: positivo = esquerda
+
+    @staticmethod
+    def _num(v):
+        try:
+            f = float(v)
+        except (TypeError, ValueError, OverflowError):        # build bf (P3 da auditoria da bf): 10**500 nao cabe em float
+            return None
+        return f if math.isfinite(f) else None
+
+    @staticmethod
+    def analise_da_ultima(c):
+        """build be (P2.1): a analise so e mostrada se for da MESMA curva do cartao (ultima curva concluida)."""
+        if not isinstance(c, dict):
+            return None
+        an, ult = c.get("analise"), c.get("ultima")
+        if not isinstance(an, dict) or not isinstance(ult, dict) or an.get("n") is None or an.get("n") != ult.get("n"):
+            return None
+        return an
+
+    @classmethod
+    def texto_dt(cls, an):
+        """build be (P2.2): delta da curva; '~' quando houve interpolacao (estimado, nao medido)."""
+        dt = cls._num(an.get("dt")) if isinstance(an, dict) else None
+        if dt is None:
+            return "--"
+        return ("~" if an.get("estimado") else "") + f"{dt:+.2f}"
+
+    def _analise(self, p, an):
+        """1.8.4: analise da ultima curva: tempo ganho/perdido no trecho da curva contra a sua passagem mais rapida, diferenca
+        de velocidade no apice e o traco de velocidade (sua passagem: linha cheia; referencia: pontilhada branca).
+        build be: dados incompletos nunca quebram o desenho; curva sem amostras suficientes mostra o aviso, sem grafico nem delta."""
+        y0 = 100.0
+        p.setPen(QPen(QColor(255, 255, 255, 40), 1))
+        p.drawLine(QPointF(14, y0), QPointF(self.LARG - 14, y0))
+        an = an if isinstance(an, dict) else {}
+        n = an.get("n") if isinstance(an.get("n"), int) else None
+        def serie(v):
+            if not isinstance(v, (list, tuple)) or len(v) < 2:
+                return None
+            s = [self._num(x) for x in v]
+            return s if all(x is not None for x in s) else None
+        atual, ref = serie(an.get("atual")), serie(an.get("ref"))
+        if atual is None or ref is None:
+            p.setPen(COR_CINZA)
+            p.setFont(fonte(11, QFont.DemiBold, p=p))
+            msg = (f"Curva {n}: amostras insuficientes para a análise" if (an.get("motivo") == "amostras" and n is not None)
+                   else "Análise da curva aparece depois da 1a volta válida")
+            p.drawText(QRectF(14, y0 + 6, self.LARG - 28, 98), Qt.AlignCenter | Qt.TextWordWrap, msg)
+            return
+        dt = self._num(an.get("dt"))
+        cor = COR_VERMELHO if (dt is not None and dt > 0.005) else (COR_VERDE if (dt is not None and dt < -0.005) else QColor(255, 255, 255))
+        p.setPen(QColor(255, 255, 255))
+        p.setFont(fonte(16, QFont.Bold, p=p))
+        if n is not None:
+            p.drawText(QRectF(14, y0 + 6, 190, 26), Qt.AlignLeft | Qt.AlignVCenter, f"Curva {n}")
+        txt = self.texto_dt(an)
+        fg = fonte(22, QFont.Bold, p=p)
+        fs = fonte(10, QFont.DemiBold, p=p)
+        ws = QFontMetrics(fs).horizontalAdvance("s") + 2
+        p.setPen(cor)
+        p.setFont(fg)
+        p.drawText(QRectF(self.LARG - 14 - ws - 150, y0 + 2, 150, 30), Qt.AlignRight | Qt.AlignVCenter, txt)
+        p.setFont(fs)
+        p.drawText(QRectF(self.LARG - 14 - ws, y0 + 12, ws, 18), Qt.AlignRight | Qt.AlignBottom, "s")
+        dif_apice = self._num(an.get("dif_apice"))
+        if dif_apice is not None:
+            p.setPen(COR_CINZA)
+            p.setFont(fonte(10, QFont.DemiBold, p=p))
+            p.drawText(QRectF(self.LARG - 214, y0 + 31, 200, 14), Qt.AlignRight | Qt.AlignVCenter,
+                       f"apice {'~' if an.get('estimado') else ''}{dif_apice:+.0f} km/h")
+        todos = atual + ref
+        vmin, vmax = min(todos), max(todos)
+        folga = max(4.0, (vmax - vmin) * 0.08)
+        vmin, vmax = vmin - folga, vmax + folga
+        gx, gy, gw, gh = 18.0, y0 + 48, self.LARG - 36.0, 56.0
+        def ponto(k, v, n):
+            return QPointF(gx + gw * k / max(1, n - 1), gy + gh * (1.0 - (v - vmin) / (vmax - vmin)))
+        p.save()
+        p.setRenderHint(QPainter.Antialiasing, True)
+        caminho_ref = QPainterPath(ponto(0, ref[0], len(ref)))
+        for k, v in enumerate(ref[1:], 1):
+            caminho_ref.lineTo(ponto(k, v, len(ref)))
+        caminho = QPainterPath(ponto(0, atual[0], len(atual)))
+        for k, v in enumerate(atual[1:], 1):
+            caminho.lineTo(ponto(k, v, len(atual)))
+        p.setBrush(Qt.NoBrush)
+        p.setPen(QPen(cor, 2.2, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+        p.drawPath(caminho)
+        pen_ref = QPen(QColor(255, 255, 255, 235), 2.4, Qt.CustomDashLine, Qt.RoundCap, Qt.RoundJoin)
+        pen_ref.setDashPattern([0.6, 1.8])
+        p.setPen(pen_ref)
+        p.drawPath(caminho_ref)
+        p.restore()
 
     def paintEvent(self, _evento):
         p = self._pintor()
@@ -9677,19 +9899,22 @@ class JanelaCurvas(JanelaBase):
                 p.setFont(fonte(13, QFont.DemiBold, p=p))
                 p.drawText(QRectF(14, 44, self.LARG - 28, 50), Qt.AlignLeft | Qt.AlignVCenter, "Aguardando a primeira curva da volta...")
             self._fecha(p)
+        if self._abre(p, "analise"):
+            self._analise(p, self.analise_da_ultima(c))         # build be: nunca a analise de outra curva sob este cartao
+            self._fecha(p)
         if self._abre(p, "lista"):
             # linhas: as ultimas curvas desta volta (a mais recente em cima)
             p.setPen(QPen(QColor(255, 255, 255, 40), 1))
-            p.drawLine(QPointF(14, 100), QPointF(self.LARG - 14, 100))
+            p.drawLine(QPointF(14, 210), QPointF(self.LARG - 14, 210))
             p.setFont(fonte(10, QFont.DemiBold, p=p))
             p.setPen(COR_CINZA)
             colunas = ((14, 44, Qt.AlignLeft), (70, 64, Qt.AlignRight), (150, 64, Qt.AlignRight), (230, 64, Qt.AlignRight),
                        (300, 46, Qt.AlignRight))
             for (x, w, al), nome in zip(colunas, ("CURVA", "MIN", "BEST", "DELTA", "VOL.")):
-                p.drawText(QRectF(x, 104, w, 14), al | Qt.AlignVCenter, nome)
+                p.drawText(QRectF(x, 214, w, 14), al | Qt.AlignVCenter, nome)
             lista = list(reversed((c.get("lista") or [])[-self.LINHAS:]))
             for i, r in enumerate(lista):
-                y = 120 + i * 20
+                y = 230 + i * 20
                 if i == 0:
                     p.setBrush(QColor(255, 255, 255, 22))
                     p.setPen(Qt.NoPen)
@@ -10275,10 +10500,12 @@ class JanelaCoach(JanelaBase):
     CHAVE = "coach"
     CHAVE_ATIVO = "mostrar_coach"
     TAXA_HZ = 30.0
-    LARG, ALT = 360, 238
-    ELEMENTOS = (("titulo", "Título e fonte da referência"), ("proxima", "Próxima freada: contagem grande"), ("freada", "Próxima freada: curva e distância"), ("marcha", "Marcha da curva"), ("apice", "Velocidade no ápice"),
+    LARG, ALT = 360, 272
+    ELEMENTOS = (("titulo", "Título e fonte da referência"), ("proxima", "Próxima freada: contagem grande"), ("freada", "Próxima freada: curva e distância"), ("marcha", "Marcha da curva"), ("apice", "Velocidade no ápice"), ("barra", "Barra de distância até a freada"),
                  ("delta", "Delta e avaliação da curva"), ("ritmo", "Ritmo (alvo, diferença e poupar)"), ("dica", "Dica da melhor curva"), ("rodape", "Aviso / stint (rodapé)"))
-    SECOES = (("proxima", 24, 82), ("delta", 106, 50), ("ritmo", 156, 26), ("dica", 182, 24), ("rodape", 206, 32))
+    SECOES = (("proxima", 24, 82), ("barra", 106, 34), ("delta", 140, 50), ("ritmo", 190, 26), ("dica", 216, 24), ("rodape", 240, 32))
+    BARRA_M = 250.0          # 1.8.4: alcance da barra de distancia ate o ponto de freada (marcas a cada 50 m)
+    BARRA_MARCAS = (200, 150, 100, 50)
     SECAO_GRUPO = {"proxima": ("proxima", "freada", "marcha", "apice")}      # build av: a faixa de cima so some se os 4 itens estiverem desligados
 
     def tamanho(self):
@@ -10305,12 +10532,172 @@ class JanelaCoach(JanelaBase):
             return COR_LARANJA
         return COR_VERMELHO
 
+    @staticmethod
+    def _num_ok(v):
+        """build bf: numero finito (texto numerico aceito; bool, lista, dict, NaN, infinito e inteiro grande demais para float nao) ou None."""
+        if isinstance(v, bool) or not isinstance(v, (int, float, str)):
+            return None
+        try:
+            f = float(v)
+        except (TypeError, ValueError, OverflowError):        # build bf (P3 da auditoria da bf): 10**500 nao cabe em float
+            return None
+        return f if math.isfinite(f) else None
+
+    @classmethod
+    def normalizar_coach(cls, c):
+        """build bf (auditoria da build be, P2.2): prepara o resumo do Coach SO para o desenho. Excecao dentro do paintEvent encerra o
+        processo (PySide 6.12), entao campo ausente ou de tipo errado vira 'ausente' (o desenho mostra '--') e cada problema e
+        devolvido para ir ao log - nada e escondido em silencio. Valores validos passam iguais (o desenho com payload completo nao
+        muda) e o dicionario recebido nao e alterado (os calculos do Coach ficam intocados). Devolve (coach, problemas)."""
+        if c is None:
+            return None, []
+        if not isinstance(c, dict):
+            return None, ["coach (nao e dicionario)"]
+        prob = []
+
+        def texto(d, k, rot):
+            v = d.get(k)
+            if v is None or isinstance(v, str):
+                return v
+            prob.append(rot)
+            return None
+
+        def sub(d, k, rot):
+            v = d.get(k)
+            if v is None or isinstance(v, dict):
+                return None if v is None else dict(v)
+            prob.append(rot)
+            return None
+
+        def num(d, k, rot, cru=False):
+            v = d.get(k)
+            if v is None:
+                return None
+            f = cls._num_ok(v)
+            if f is None:
+                prob.append(rot)
+                return None
+            return v if cru else f
+
+        c2 = dict(c)
+        for k, f in (("fonte", texto), ("ritmo_texto", texto), ("aviso", texto), ("delta", num), ("feedback", sub), ("stint", sub)):
+            if k in c2:
+                c2[k] = f(c, k, k)
+        fb = c2.get("feedback")
+        if fb is not None and "texto" in fb:
+            fb["texto"] = texto(fb, "texto", "feedback.texto") or ""
+        st = c2.get("stint")
+        if st is not None and "texto" in st:
+            st["texto"] = texto(st, "texto", "stint.texto")
+        if "proxima" in c2:
+            pr = sub(c, "proxima", "proxima")
+            if pr:
+                for k in ("n", "total", "dist_m"):
+                    if k not in pr:
+                        prob.append(f"proxima.{k} ausente")
+                for k, cru in (("dist_m", False), ("vel_apice", False), ("n", True), ("total", True)):
+                    if k in pr:
+                        pr[k] = num(pr, k, f"proxima.{k}", cru)
+                m = pr.get("marcha")
+                if m is not None and not isinstance(m, str) and cls._num_ok(m) is None:
+                    prob.append("proxima.marcha")
+                    pr["marcha"] = None
+                cont = pr.get("contagem")
+                if cont is not None and not isinstance(cont, str):
+                    if cls._num_ok(cont) is None:
+                        prob.append("proxima.contagem")
+                        pr["contagem"] = None
+                    else:
+                        pr["contagem"] = str(cont)
+                if "plano" in pr:
+                    pl = sub(pr, "plano", "proxima.plano")
+                    if pl:
+                        for k in ("pico_pct", "acel_saida_pct"):
+                            if k in pl:
+                                pl[k] = num(pl, k, f"proxima.plano.{k}", True)
+                    pr["plano"] = pl
+                if "melhor_sua" in pr:
+                    ms = sub(pr, "melhor_sua", "proxima.melhor_sua")
+                    if ms is not None and "texto" in ms:
+                        ms["texto"] = texto(ms, "texto", "proxima.melhor_sua.texto")
+                    pr["melhor_sua"] = ms
+            c2["proxima"] = pr
+        return c2, prob
+
+    @classmethod
+    def texto_freada(cls, pr):
+        """Linha 'C3 de 9 | freada 84 m | F85% trail A60%' (mesmo texto de antes com dados completos). build bf: numero ausente ou
+        invalido aparece como '--' em vez de derrubar o desenho."""
+        def v(x):
+            return "--" if x is None else x
+        dist = cls._num_ok(pr.get("dist_m"))
+        txt = (f"C{v(pr.get('n'))} de {v(pr.get('total'))} | {'tirada' if pr.get('tipo') == 'tirada' else 'freada'} "
+               + (f"{dist:.0f} m" if dist is not None else "-- m"))
+        pl = pr.get("plano")
+        if pl and isinstance(pl, dict):
+            txt += (f" | F{v(pl.get('pico_pct'))}%" + (" trail" if pl.get("trail") else "")
+                    + (f" A{pl['acel_saida_pct']}%" if pl.get("acel_saida_pct") is not None else ""))
+        return txt
+
+    @classmethod
+    def fracao_barra(cls, pr):
+        """1.8.4: quanto da barra esta preenchido (0 = longe, 1 = no ponto de freada recomendado). Sem proxima zona = 0;
+        freando = 1. A distancia e a mesma do texto 'freada X m' (ponto de freada da referencia ativa)."""
+        if not pr or not isinstance(pr, dict):                 # build be: payload incompleto/invalido = barra vazia, nunca erro
+            return 0.0
+        if pr.get("fase") == "freando":
+            return 1.0
+        try:
+            d = float(pr.get("dist_m"))
+        except (TypeError, ValueError, OverflowError):        # build bf (P3 da auditoria da bf): 10**500 nao cabe em float
+            return 0.0
+        if not math.isfinite(d) or d >= cls.BARRA_M:
+            return 0.0
+        return max(0.0, min(1.0, (cls.BARRA_M - d) / cls.BARRA_M))
+
+    def _barra_freada(self, p, pr):
+        """Barra horizontal: enche da esquerda para a direita conforme o carro se aproxima do ponto de freada da referencia
+        (marcas de 200, 150, 100 e 50 m; a ponta direita e o ponto de freada). Vermelha para freada, amarela para tirada de pe."""
+        x0, y0, h = 14.0, 110.0, 12.0
+        larg = self.LARG - 28.0
+        tirada = isinstance(pr, dict) and pr.get("tipo") == "tirada"
+        p.save()
+        p.setRenderHint(QPainter.Antialiasing, True)
+        trilho = QPainterPath()
+        trilho.addRoundedRect(QRectF(x0, y0, larg, h), h / 2, h / 2)
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor(60, 45, 10, 150) if tirada else QColor(70, 14, 12, 150))
+        p.drawPath(trilho)
+        f = self.fracao_barra(pr)
+        if f > 0:
+            grad = QLinearGradient(x0, 0, x0 + larg, 0)
+            if tirada:
+                grad.setColorAt(0.0, QColor(150, 105, 10)); grad.setColorAt(1.0, QColor(255, 200, 40))
+            else:
+                grad.setColorAt(0.0, QColor(150, 28, 18)); grad.setColorAt(1.0, QColor(255, 62, 30))
+            p.save()
+            p.setClipPath(trilho)
+            p.fillRect(QRectF(x0, y0, larg * f, h), QBrush(grad))
+            p.restore()
+        p.setPen(QPen(QColor(255, 255, 255, 70), 1))
+        for m in self.BARRA_MARCAS:
+            x = x0 + larg * (self.BARRA_M - m) / self.BARRA_M
+            p.drawLine(QPointF(x, y0 + 1), QPointF(x, y0 + h - 1))
+        p.setFont(fonte(10, QFont.DemiBold, p=p))
+        p.setPen(COR_CINZA)
+        for m in self.BARRA_MARCAS:
+            x = x0 + larg * (self.BARRA_M - m) / self.BARRA_M
+            p.drawText(QRectF(x - 24, y0 + h + 2, 48, 14), Qt.AlignHCenter | Qt.AlignVCenter, f"{m}m")
+        p.restore()
+
     def paintEvent(self, _evento):
         p = self._pintor()
         d = self.dados
         if not self._fundo(p, d["conectado"]):
             return
-        c = d.get("coach")
+        c, problemas = self.normalizar_coach(d.get("coach"))          # build bf (P2.2): payload incompleto nao derruba o desenho
+        if problemas:
+            registrar_aviso("Coach: dados incompletos ou invalidos ignorados no desenho: " + ", ".join(sorted(set(problemas))))
         if (not c or c.get("estado") != "ok") and not self.config["travado"] and not (c and c.get("estado") == "gravando"):
             c = self._exemplo()
         p.setFont(fonte_titulo(11, p=p))
@@ -10349,7 +10736,7 @@ class JanelaCoach(JanelaBase):
                 elif cont:
                     cor, grande = COR_LARANJA, cont
                 else:
-                    cor, grande = QColor(255, 255, 255), f"{pr['dist_m']:.0f} m"
+                    cor, grande = QColor(255, 255, 255), (f"{pr['dist_m']:.0f} m" if pr.get("dist_m") is not None else "-- m")
                 p.setPen(cor)
                 p.setFont(fonte(40 if (len(grande) <= 5 or grande.endswith(" m")) else 29, QFont.Bold, p=p))
                 p.drawText(QRectF(14, 28, 196, 56), Qt.AlignLeft | Qt.AlignVCenter, grande)
@@ -10359,10 +10746,7 @@ class JanelaCoach(JanelaBase):
                 p.setPen(COR_CINZA)
                 p.setFont(fonte(10, QFont.DemiBold, p=p))
                 p.drawText(QRectF(14, 84, 190, 14), Qt.AlignLeft | Qt.AlignVCenter, QFontMetrics(p.font()).elidedText(
-                                   f"C{pr['n']} de {pr['total']} | {'tirada' if pr.get('tipo') == 'tirada' else 'freada'} {pr['dist_m']:.0f} m"
-                                   + (f" | F{pr['plano']['pico_pct']}%" + (" trail" if pr['plano'].get('trail') else "")
-                                     + (f" A{pr['plano']['acel_saida_pct']}%" if pr['plano'].get('acel_saida_pct') is not None else "") if pr.get("plano") else ""),
-                                   Qt.ElideRight, 192))
+                                   self.texto_freada(pr), Qt.ElideRight, 192))
                 self._fecha(p)
             if self._abre(p, "marcha"):
                 p.setFont(fonte(10, QFont.DemiBold, p=p))
@@ -10378,48 +10762,51 @@ class JanelaCoach(JanelaBase):
                 p.drawText(QRectF(284, 30, 70, 14), Qt.AlignLeft | Qt.AlignVCenter, "APICE")
                 p.setPen(QColor(255, 255, 255))
                 p.setFont(fonte(22, QFont.DemiBold, p=p))
-                p.drawText(QRectF(284, 44, 72, 40), Qt.AlignLeft | Qt.AlignVCenter, fmt_dec(pr["vel_apice"], 0))
+                p.drawText(QRectF(284, 44, 72, 40), Qt.AlignLeft | Qt.AlignVCenter, fmt_dec(pr.get("vel_apice"), 0))
                 self._fecha(p)
         elif self._abre(p, "proxima"):
             p.setPen(COR_CINZA)
             p.setFont(fonte(13, QFont.DemiBold, p=p))
             p.drawText(QRectF(14, 36, self.LARG - 28, 60), Qt.AlignLeft | Qt.AlignVCenter | Qt.TextWordWrap, "Sem zona de frenagem a frente")
             self._fecha(p)
+        if self._abre(p, "barra"):
+            self._barra_freada(p, pr)
+            self._fecha(p)
         if self._abre(p, "delta"):
             # delta contra a referencia
             p.setPen(QPen(QColor(255, 255, 255, 40), 1))
-            p.drawLine(QPointF(14, 106), QPointF(self.LARG - 14, 106))
+            p.drawLine(QPointF(14, 140), QPointF(self.LARG - 14, 140))
             dl = c.get("delta")
             p.setFont(fonte(10, QFont.DemiBold, p=p))
             p.setPen(COR_CINZA)
-            p.drawText(QRectF(14, 110, 120, 14), Qt.AlignLeft | Qt.AlignVCenter, "DELTA REF.")
+            p.drawText(QRectF(14, 144, 120, 14), Qt.AlignLeft | Qt.AlignVCenter, "DELTA REF.")
             p.setFont(fonte(20, QFont.Bold, p=p))
             p.setPen(COR_VERDE if (dl is not None and dl <= 0) else COR_VERMELHO if dl is not None else COR_CINZA)
-            p.drawText(QRectF(14, 124, 120, 28), Qt.AlignLeft | Qt.AlignVCenter, fmt_dec(dl, 2, sinal=True) if dl is not None else "--")
+            p.drawText(QRectF(14, 158, 120, 28), Qt.AlignLeft | Qt.AlignVCenter, fmt_dec(dl, 2, sinal=True) if dl is not None else "--")
             fb = c.get("feedback")
             p.setFont(fonte(11, QFont.DemiBold, p=p))
             if fb:
                 p.setPen(self._cor_nota(fb.get("nota")))
-                p.drawText(QRectF(140, 112, self.LARG - 154, 40), Qt.AlignLeft | Qt.AlignVCenter | Qt.TextWordWrap, fb.get("texto", ""))
+                p.drawText(QRectF(140, 146, self.LARG - 154, 40), Qt.AlignLeft | Qt.AlignVCenter | Qt.TextWordWrap, fb.get("texto", ""))
             else:
                 p.setPen(COR_CINZA)
-                p.drawText(QRectF(140, 112, self.LARG - 154, 40), Qt.AlignLeft | Qt.AlignVCenter | Qt.TextWordWrap, "Avaliacao da curva aparece aqui")
+                p.drawText(QRectF(140, 146, self.LARG - 154, 40), Qt.AlignLeft | Qt.AlignVCenter | Qt.TextWordWrap, "Avaliacao da curva aparece aqui")
             if self.visivel("ritmo") or self.visivel("rodape"):             # build v: sem divisor na borda de baixo (cortado) quando nada vem depois
                 p.setPen(QPen(QColor(255, 255, 255, 40), 1))
-                p.drawLine(QPointF(14, 156), QPointF(self.LARG - 14, 156))
+                p.drawLine(QPointF(14, 190), QPointF(self.LARG - 14, 190))
             self._fecha(p)
         if self._abre(p, "ritmo"):
             rt = c.get("ritmo_texto")
             if rt:
                 p.setPen(QColor(235, 235, 240))
                 p.setFont(fonte(11, QFont.DemiBold, p=p))
-                p.drawText(QRectF(14, 160, self.LARG - 28, 20), Qt.AlignLeft | Qt.AlignVCenter, rt)
+                p.drawText(QRectF(14, 194, self.LARG - 28, 20), Qt.AlignLeft | Qt.AlignVCenter, rt)
             self._fecha(p)
         ms = (pr or {}).get("melhor_sua")
         if ms and ms.get("texto") and self._abre(p, "dica"):                   # 1.7.0: dica "melhor por curva" (so dica, a referencia nao muda); build au: item proprio
             p.setPen(COR_VERDE)
             p.setFont(fonte(10, QFont.DemiBold, p=p))
-            p.drawText(QRectF(14, 182, self.LARG - 28, 18), Qt.AlignLeft | Qt.AlignVCenter,
+            p.drawText(QRectF(14, 216, self.LARG - 28, 18), Qt.AlignLeft | Qt.AlignVCenter,
                        QFontMetrics(p.font()).elidedText(ms["texto"], Qt.ElideRight, int(self.LARG - 28)))
             self._fecha(p)
         if self._abre(p, "rodape"):

@@ -1,0 +1,13 @@
+Referencia CONGELADA da build be (WolfxRacing Overlay 1.8.4), usada por teste_v184_setores_referencia.py.
+
+Por que existe: na 1.8.4 a janela de Setores foi redesenhada de proposito (layout em cartoes) e por isso saiu da comparacao com a
+referencia da build au (teste_v18_itens_todos_paineis, REDESENHADOS_184). A auditoria da build bd (P2.4) pediu referencia propria.
+
+referencia_be.zip contem, SEM nenhuma alteracao, o arquivo que desenha a janela de Setores na build be: overlay_iracing.py
+SHA256_referencia_be.txt guarda o hash dele (o teste confere antes de usar).
+
+Como e usada: o teste desenha cada caso (2, 3 e 7 setores; inicio de volta e setores concluidos; delta positivo, negativo e roxo;
+sem referencia; resumo e cabecalho ligados/desligados; textos longos; fontes de corrida; escala; os 6 idiomas) duas vezes, com os
+arquivos atuais e, em outro processo, com este arquivo congelado. As imagens precisam ser identicas (tolerancia zero).
+Nao e imagem pronta (PNG): a comparacao vale em qualquer computador, com as fontes que ele tiver.
+NAO edite estes arquivos. Mudanca intencional no desenho dos Setores = nova referencia, registrada no CHANGELOG e auditada.

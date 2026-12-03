@@ -58,6 +58,7 @@ acelerador {}%¦throttle {}%¦acelerador {}%¦Gas {}%¦accélérateur {}%¦accel
 Sem referência do Coach para esta pista e carro.¦No Coach reference for this track and car.¦Sin referencia del Coach para esta pista y coche.¦Keine Coach-Referenz für diese Strecke und dieses Auto.¦Pas de référence du Coach pour ce circuit et cette voiture.¦Nessun riferimento del Coach per questa pista e auto.
 Dirija uma volta limpa para gravar.¦Drive a clean lap to record.¦Conduzca una vuelta limpia para grabar.¦Fahren Sie eine saubere Runde zum Aufzeichnen.¦Faites un tour propre pour enregistrer.¦Guida un giro pulito per registrare.
 Delta e avaliação da curva¦Delta and corner rating¦Delta y evaluación de la curva¦Delta und Kurvenbewertung¦Delta et évaluation du virage¦Delta e valutazione della curva
+Barra de distância até a freada¦Distance-to-braking bar¦Barra de distancia hasta la frenada¦Balken: Distanz zum Bremspunkt¦Barre de distance jusqu’au freinage¦Barra della distanza dalla frenata
 Ritmo, dica da curva e resumo¦Pace, corner tip and summary¦Ritmo, consejo de la curva y resumen¦Pace, Kurventipp und Zusammenfassung¦Rythme, conseil du virage et résumé¦Ritmo, consiglio della curva e riepilogo
 Aviso / stint (rodapé)¦Warning / stint (footer)¦Aviso / stint (pie)¦Warnung / Stint (Fußzeile)¦Avertissement / relais (pied)¦Avviso / stint (piè di pagina)
 Título e fonte da referência¦Title and reference source¦Título y fuente de la referencia¦Titel und Referenzquelle¦Titre et source de la référence¦Titolo e fonte del riferimento

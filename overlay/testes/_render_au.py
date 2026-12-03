@@ -54,13 +54,17 @@ def congelar_relogio():
 if __name__ == "__main__":                      # processo filho: arquivos da build au
     pasta_au, entrada, saida = sys.argv[1:4]
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-    os.environ["WOLFX_IDIOMA"] = "pt"
+    idioma = sys.argv[4] if len(sys.argv) > 4 else "pt"          # build be: idioma opcional (padrao pt, como antes)
+    os.environ["WOLFX_IDIOMA"] = idioma
     sys.argv = ["x", "--demo"]
     sys.path.insert(0, OVERLAY)
     sys.path.insert(0, pasta_au)                # os arquivos da build au vem primeiro
     congelar_relogio()
     import overlay_iracing as o
     assert os.path.dirname(os.path.abspath(o.__file__)) == os.path.abspath(pasta_au), "a referencia au nao foi a carregada"
+    if idioma != "pt":                              # build be: idioma pedido (pt = o padrao de sempre, nada muda)
+        import ov_i18n
+        ov_i18n.definir_idioma(idioma)
     from pathlib import Path
     from PySide6.QtWidgets import QApplication
     S = Path(tempfile.mkdtemp())
