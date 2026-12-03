@@ -68,7 +68,7 @@ def igual_ao_pacote(d):
 # ---- 1. simular nao escreve
 d = instalacao_antiga("sim"); antes = arvore(d)
 rc, out = rodar(d, "--simular")
-confere(rc == 0 and "a atualizar" in out and "build bc" in out, "simular: rc 0 e plano (%d, %s)" % (rc, out.strip().splitlines()[-1][:80] if out.strip() else ""))
+confere(rc == 0 and "a atualizar" in out and "build bf" in out, "simular: rc 0 e plano (%d, %s)" % (rc, out.strip().splitlines()[-1][:80] if out.strip() else ""))
 confere(arvore(d) == antes, "simular nao escreve nada")
 rc, out = rodar(os.path.join(TMP, "nao_existe"))
 confere(rc == 2, "pasta invalida: rc 2")
@@ -110,10 +110,10 @@ rc, out = rodar(d); confere(rc == 4, "trava vazia RECEM-criada conta como ativa:
 # ---- 4. preservacao, backup, idempotencia
 d = instalacao_antiga("preserva"); antes_user = {r: open(os.path.join(d, r), "rb").read() for r in USUARIO}
 rc, out = rodar(d)
-confere(rc == 0 and out.strip().splitlines()[-1].startswith("OK: atualizado para a build bc"), "atualizacao completa: rc 0 (%s)" % out.strip().splitlines()[-1][:70])
+confere(rc == 0 and out.strip().splitlines()[-1].startswith("OK: atualizado para a build bf"), "atualizacao completa: rc 0 (%s)" % out.strip().splitlines()[-1][:70])
 confere(dados_ok(d), "dados do usuario byte a byte iguais (config, recordes, cronograma, pit, log, emblemas, marca, referencias)")
 confere(igual_ao_pacote(d) == [], "todo arquivo do programa igual ao pacote depois da atualizacao (divergentes: %s)" % igual_ao_pacote(d)[:5])
-bks = [x for x in os.listdir(d) if x.startswith("backup_pre_buildBC_")]
+bks = [x for x in os.listdir(d) if x.startswith("backup_pre_buildBF_")]
 confere(len(bks) == 1 and os.path.exists(os.path.join(d, bks[0], "overlay_iracing.py")), "backup dos arquivos substituidos criado")
 rc, out = rodar(d); confere(rc == 0 and "já instalada" in out, "idempotente: segunda execucao nao faz nada")
 confere(not [x for x in os.listdir(d) if x.startswith((".atualizacao_", ".atualizar_lmu.lock"))], "sem temporarios nem trava depois da atualizacao")
