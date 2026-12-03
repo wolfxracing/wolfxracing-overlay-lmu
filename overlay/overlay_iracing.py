@@ -9753,7 +9753,7 @@ class JanelaCurvas(JanelaBase):
     def _num(v):
         try:
             f = float(v)
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):        # build bf (P3 da auditoria da bf): 10**500 nao cabe em float
             return None
         return f if math.isfinite(f) else None
 
@@ -10534,12 +10534,12 @@ class JanelaCoach(JanelaBase):
 
     @staticmethod
     def _num_ok(v):
-        """build bf: numero finito (texto numerico aceito; bool, lista, dict, NaN e infinito nao) ou None."""
+        """build bf: numero finito (texto numerico aceito; bool, lista, dict, NaN, infinito e inteiro grande demais para float nao) ou None."""
         if isinstance(v, bool) or not isinstance(v, (int, float, str)):
             return None
         try:
             f = float(v)
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):        # build bf (P3 da auditoria da bf): 10**500 nao cabe em float
             return None
         return f if math.isfinite(f) else None
 
@@ -10649,7 +10649,7 @@ class JanelaCoach(JanelaBase):
             return 1.0
         try:
             d = float(pr.get("dist_m"))
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):        # build bf (P3 da auditoria da bf): 10**500 nao cabe em float
             return 0.0
         if not math.isfinite(d) or d >= cls.BARRA_M:
             return 0.0

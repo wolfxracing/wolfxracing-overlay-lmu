@@ -63,6 +63,12 @@ for nome, kw in (("delta_texto", {"delta": "abc"}), ("delta_nan", {"delta": NAN}
                  ("stint_texto_numero", {"stint": {"texto": 5}}), ("fonte_lista", {"fonte": ["x"]}), ("fonte_dict", {"fonte": {}})):
     RUINS.append((nome, completo(**kw)))
 RUINS += [("coach_lista", ["x"]), ("coach_texto", "ok"), ("coach_numero", 7)]
+# build bf (auditoria da bf, P3): inteiro grande demais para float (float(10**500) levanta OverflowError, nao ValueError)
+GIGANTE = 10 ** 500
+for campo in ("dist_m", "n", "total", "vel_apice", "marcha", "contagem"):
+    RUINS.append((f"{campo}_overflow", completo(pr={campo: GIGANTE})))
+RUINS += [("plano_overflow", completo(pr={"plano": {"pico_pct": GIGANTE, "trail": True, "acel_saida_pct": -GIGANTE}})),
+          ("delta_overflow", completo(delta=GIGANTE)), ("delta_menos_overflow", completo(delta=-GIGANTE))]
 # troca de referencia durante a corrida: a MESMA janela recebe a sequencia (propria -> importada, curvas mudando, payload parcial no meio)
 TROCA = [completo(), completo(fonte="importada", pr={"n": 1, "dist_m": 210.0}), completo(fonte="importada", proxima={"n": 2}),
          {"estado": "gravando"}, completo(fonte="importada", proxima=None, delta=None, feedback=None),
@@ -316,6 +322,36 @@ ref_en, atu_en = RF.desenhar_com_zip(casos_en, ZIP, "en"), RF.desenhar_com_atual
 for c in casos_en:
     n = difs(atu_en[c["id"]], ref_en[c["id"]])
     confere(n == 0, f"{c['id']}: identico a build be em ingles ({n} px diferentes)")
+
+# ======================================================================================================================
+print("\n== P3 (auditoria da build bf): numero grande demais para float (OverflowError) descartado e acusado")
+def sem_excecao(fn, *a):
+    try:
+        return fn(*a), None
+    except Exception as e:                       # registra o erro como falha do teste em vez de derrubar o teste
+        return None, repr(e)
+for v in (GIGANTE, -GIGANTE):
+    r, e = sem_excecao(JC._num_ok, v)
+    confere(e is None and r is None, f"_num_ok({'-' if v < 0 else ''}10**500): descartado, sem excecao ({e or r!r})")
+confere(JC._num_ok(84) == 84.0 and JC._num_ok("84") == 84.0 and JC._num_ok(10 ** 300) == float(10 ** 300), "_num_ok: valores validos (inclusive inteiro grande que cabe em float) continuam aceitos")
+r, e = sem_excecao(norm, completo(pr={"dist_m": GIGANTE}))
+confere(e is None and isinstance(r, tuple) and r[0]["proxima"]["dist_m"] is None and "proxima.dist_m" in r[1],
+        f"normalizar_coach com proxima.dist_m = 10**500: descartado e registrado como invalido ({e or (r[1] if isinstance(r, tuple) else r)})")
+r, e = sem_excecao(norm, completo(pr={"n": GIGANTE, "total": GIGANTE, "vel_apice": GIGANTE, "marcha": GIGANTE, "contagem": GIGANTE,
+                                      "plano": {"pico_pct": GIGANTE, "acel_saida_pct": GIGANTE}}, delta=GIGANTE))
+esperados = {"proxima.n", "proxima.total", "proxima.vel_apice", "proxima.marcha", "proxima.contagem", "proxima.plano.pico_pct",
+             "proxima.plano.acel_saida_pct", "delta"}
+confere(e is None and isinstance(r, tuple) and esperados <= set(r[1]) and r[0]["delta"] is None and r[0]["proxima"]["n"] is None,
+        f"normalizar_coach: todos os campos numericos com 10**500 descartados e acusados ({e or (sorted(set(r[1])) if isinstance(r, tuple) else r)})")
+r, e = sem_excecao(tf, {"n": 3, "total": 9, "dist_m": GIGANTE})
+confere(e is None and r == "C3 de 9 | freada -- m", f"texto_freada com dist_m = 10**500: '-- m' ({e or r!r})")
+r, e = sem_excecao(JC.fracao_barra, {"dist_m": GIGANTE})
+confere(e is None and r == 0.0, f"fracao_barra com dist_m = 10**500: barra vazia, sem excecao ({e or r!r})")
+r, e = sem_excecao(o.JanelaCurvas._num, GIGANTE)
+confere(e is None and r is None, f"JanelaCurvas._num(10**500): descartado, sem excecao (mesma conversao no desenho das Curvas) ({e or r!r})")
+OVERFLOW = [n for n, _ in CASOS if "overflow" in n]
+confere(len(OVERFLOW) == 9 and all(vivos.get(n) == 0 for n in OVERFLOW), f"desenho do Coach com 10**500 nao encerra o processo ({[n for n in OVERFLOW if n not in vivos]} encerrados)")
+confere(any("proxima.dist_m" in a for a in avisos.get("dist_m_overflow", [])), f"10**500 em proxima.dist_m fica no log como invalido ({avisos.get('dist_m_overflow')})")
 
 print("\n%d ok, %d falha(s)" % (ok, len(falhas)))
 sys.exit(1 if falhas else 0)
