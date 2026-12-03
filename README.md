@@ -17,6 +17,16 @@ Overlay gratuito e de código aberto para **Le Mans Ultimate (LMU)** no Windows,
 | [`streamdeck/`](streamdeck) | Perfil para **Stream Deck XL**, biblioteca de ícones e gerador |
 | [`docs/`](docs) | Manual, guia do dash, guia do Stream Deck, arquitetura e histórico |
 
+## Novidades da 1.8.4
+
+**Coach** com barra de distância até o ponto de freada da referência; **Curvas** com a análise da última curva (tempo ganho ou perdido no trecho, diferença de velocidade no ápice e traçado de velocidade contra a sua passagem mais rápida); **Setores** em cartões, com o último setor concluído em destaque e pista e carro no cabeçalho. Quem já usa o overlay recebe a barra do Coach e a análise das Curvas **desligadas** (ligue em *Central > Personalizar > Elementos*). Testada pelo mantenedor no simulador real (iRacing e LMU) e com Stream Deck físico. Detalhes no [CHANGELOG](CHANGELOG.md).
+
+<p>
+<img src="docs/imagens/overlay_coach.png" alt="Coach com a barra de distância até a freada" width="32%">
+<img src="docs/imagens/overlay_curvas.png" alt="Curvas com a análise da última curva" width="32%">
+<img src="docs/imagens/overlay_setores.png" alt="Setores em cartões" width="27%">
+</p>
+
 ## Novidades da 1.8.0
 
 **Multi-idioma** (Português, English, Español, Deutsch, Français e Italiano; automático pelo Windows, troca em *Central > Aparência e sistema* e no menu da bandeja), **Coach** com % de freio, trail braking e janela **Pedais do Coach**, **Calendário de corridas** (importa o PDF *Season Schedule* do iRacing), **Calculadora de FOV**, **Digiflag**, **Alerta de ultrapassagem**, **Mapa de vazão e Eficiência por marcha**, **Energia híbrida**, **Tempo da sessão**, **Danos** estimados, daltonismo e atalhos novos. Detalhes por build no [CHANGELOG](CHANGELOG.md) e no [manual](docs/MANUAL.md). Validado com testes automáticos e dados simulados; a validação em corrida real segue em andamento.
